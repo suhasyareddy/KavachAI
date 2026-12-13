@@ -1,0 +1,135 @@
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #f8fafc;
+    color: #0f172a;
+    /* Never set overflow: hidden on ancestors of sticky CyberScrollExperience */
+    overflow-x: clip;
+  }
+
+  html.dark {
+    background-color: #020617;
+    color: #f1f5f9;
+  }
+
+  body {
+    background-color: #f8fafc;
+    color: #0f172a;
+    font-family: "Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+      "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans Telugu", sans-serif;
+    min-height: 100vh;
+    overflow-x: clip;
+  }
+
+  html.dark body {
+    background-color: #020617;
+    color: #f1f5f9;
+  }
+}
+
+.kv-glass {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.35s ease;
+}
+
+.kv-glass:hover {
+  border-color: rgba(16, 185, 129, 0.55);
+}
+
+html.dark .kv-glass {
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(52, 211, 153, 0.25);
+}
+
+html.dark .kv-glass:hover {
+  border-color: rgba(52, 211, 153, 0.5);
+}
+
+.kv-smooth-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.35s ease;
+}
+
+.kv-smooth-collapse.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.kv-smooth-collapse > div {
+  overflow: hidden;
+}
+
+@keyframes kv-bg-drift {
+  to {
+    transform: translate3d(10vw, 4vh, 0) scale(1.22);
+  }
+}
+
+.kv-bg-aurora {
+  animation: kv-bg-drift 16s ease-in-out infinite alternate;
+}
+
+.kv-bg-aurora-alt {
+  animation: kv-bg-drift 18s ease-in-out -7s infinite alternate;
+}
+
+@keyframes kv-eq-bounce {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.kv-eq-bar {
+  transform-origin: bottom;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.kv-eq-bar.active {
+  animation: kv-eq-bounce 0.65s ease-in-out infinite;
+}
+
+.kv-eq-bar.active.delay-1 {
+  animation-delay: 0.12s;
+  animation-duration: 0.52s;
+}
+
+.kv-eq-bar.active.delay-2 {
+  animation-delay: 0.24s;
+  animation-duration: 0.72s;
+}
+
+.kv-eq-bar.active.delay-3 {
+  animation-delay: 0.08s;
+  animation-duration: 0.58s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .kv-smooth-collapse,
+  .kv-glass {
+    transition: none;
+  }
+  .kv-eq-bar.active {
+    animation: none;
+  }
+}
