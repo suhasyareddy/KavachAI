@@ -43,6 +43,7 @@ import {
 import { SAMPLE_SCAM_INPUTS } from "@/data/mockData";
 
 const EMERGENCY_CATEGORY_TABS = [
+  "digital_arrest",
   "cybercrime_attack",
   "spam_call",
   "bank_otp",
@@ -62,6 +63,7 @@ export default function HomeScannerPage() {
   const [darkwebPassword, setDarkwebPassword] = useState("");
   const [showDarkwebPassword, setShowDarkwebPassword] = useState(false);
   const [categoryInputs, setCategoryInputs] = useState({
+    digital_arrest: "",
     cybercrime_attack: "",
     spam_call: "",
     bank_otp: "",
@@ -233,12 +235,25 @@ export default function HomeScannerPage() {
     window.scrollTo({ top: targetY, behavior: "smooth" });
   };
 
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.hash === "#scanner-workspace") {
+      const timer = setTimeout(() => {
+        scrollToScanner();
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, []);
+
   const tabs = [
     { id: "text", label: t.scanner.tabs.text, Icon: FileText },
     { id: "screenshot", label: t.scanner.tabs.screenshot, Icon: ImageIcon },
     { id: "audio", label: t.scanner.tabs.audio, Icon: Mic },
     { id: "apk", label: t.scanner.tabs.apk, Icon: Smartphone },
-    { id: "darkweb", label: t.scanner.tabs.darkweb, Icon: ShieldAlert },
+    {
+      id: "digital_arrest",
+      label: t.scanner.tabs.digital_arrest || "DIGITAL ARREST",
+      Icon: Siren,
+    },
     {
       id: "cybercrime_attack",
       label: t.scanner.tabs.cybercrime_attack || "CYBERCRIME ATTACK",
@@ -1076,121 +1091,6 @@ export default function HomeScannerPage() {
               </div>
             )}
 
-            {/* TAB 5: Dark Web Check (Email via XposedOrNot + Password via HIBP k-Anonymity) */}
-            {activeTab === "darkweb" && (
-              <div key="tab-darkweb" className="space-y-4 animate-kv-enter">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    data-testid="darkweb-mode-email"
-                    onClick={() => {
-                      setDarkwebMode("email");
-                      setErrorMsg("");
-                    }}
-                    className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs sm:text-sm font-semibold transition-all duration-300 ${
-                      darkwebMode === "email"
-                        ? "bg-emerald-600 text-white border-emerald-700 shadow-sm dark:bg-emerald-500/20 dark:text-[#35f2a0] dark:border-[#35f2a0]"
-                        : "bg-slate-50 text-slate-800 border-slate-200 hover:border-emerald-600 dark:bg-slate-950/75 dark:text-slate-300 dark:border-slate-700"
-                    }`}
-                  >
-                    <Mail className="h-4 w-4" />
-                    <span>{t.scanner.checkEmailMode || "Check Email Exposure"}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="darkweb-mode-password"
-                    onClick={() => {
-                      setDarkwebMode("password");
-                      setErrorMsg("");
-                    }}
-                    className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs sm:text-sm font-semibold transition-all duration-300 ${
-                      darkwebMode === "password"
-                        ? "bg-emerald-600 text-white border-emerald-700 shadow-sm dark:bg-emerald-500/20 dark:text-[#35f2a0] dark:border-[#35f2a0]"
-                        : "bg-slate-50 text-slate-800 border-slate-200 hover:border-emerald-600 dark:bg-slate-950/75 dark:text-slate-300 dark:border-slate-700"
-                    }`}
-                  >
-                    <KeyRound className="h-4 w-4" />
-                    <span>{t.scanner.checkPasswordMode || "Check Password Safety"}</span>
-                  </button>
-                </div>
-
-                {darkwebMode === "email" ? (
-                  <>
-                    <label
-                      htmlFor="darkweb-email-input"
-                      className="block text-sm font-semibold text-slate-800 dark:text-slate-200"
-                    >
-                      {t.scanner.darkwebLabel}
-                    </label>
-
-                    <div className="relative">
-                      <Mail className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-emerald-600 dark:text-[#35f2a0]" />
-                      <input
-                        id="darkweb-email-input"
-                        type="email"
-                        value={darkwebEmail}
-                        onChange={(e) => setDarkwebEmail(e.target.value)}
-                        placeholder={t.scanner.darkwebPlaceholder}
-                        className="w-full rounded-2xl border border-slate-300 bg-slate-50 py-3.5 pl-12 pr-4 text-sm sm:text-base text-slate-900 placeholder:text-slate-500 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 dark:border-slate-700 dark:bg-slate-950/85 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:border-[#35f2a0] dark:focus:bg-slate-950 dark:focus:ring-[rgba(53,242,160,0.28)] transition-all duration-300"
-                      />
-                    </div>
-
-                    <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs sm:text-sm text-slate-700 dark:border-emerald-500/25 dark:bg-slate-950/75 dark:text-slate-300">
-                      <Lock className="h-4 w-4 shrink-0 text-emerald-700 dark:text-[#35f2a0] mt-0.5" />
-                      <span>{t.scanner.darkwebPrivacyNote}</span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <label
-                      htmlFor="darkweb-password-input"
-                      className="block text-sm font-semibold text-slate-800 dark:text-slate-200"
-                    >
-                      {t.scanner.passwordLabel ||
-                        "Password to check privately against known data breaches"}
-                    </label>
-
-                    <div className="relative">
-                      <KeyRound className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-emerald-600 dark:text-[#35f2a0]" />
-                      <input
-                        id="darkweb-password-input"
-                        type={showDarkwebPassword ? "text" : "password"}
-                        value={darkwebPassword}
-                        onChange={(e) => setDarkwebPassword(e.target.value)}
-                        placeholder={
-                          t.scanner.passwordPlaceholder ||
-                          "Enter any password to check"
-                        }
-                        autoComplete="off"
-                        className="w-full rounded-2xl border border-slate-300 bg-slate-50 py-3.5 pl-12 pr-12 text-sm sm:text-base text-slate-900 placeholder:text-slate-500 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 dark:border-slate-700 dark:bg-slate-950/85 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:border-[#35f2a0] dark:focus:bg-slate-950 dark:focus:ring-[rgba(53,242,160,0.28)] transition-all duration-300"
-                      />
-                      <button
-                        type="button"
-                        aria-label={showDarkwebPassword ? "Hide password" : "Show password"}
-                        onClick={() => setShowDarkwebPassword((prev) => !prev)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                      >
-                        {showDarkwebPassword ? (
-                          <EyeOff className="h-4 w-4" />
-                        ) : (
-                          <Eye className="h-4 w-4" />
-                        )}
-                      </button>
-                    </div>
-
-                    <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs sm:text-sm text-slate-700 dark:border-emerald-500/25 dark:bg-slate-950/75 dark:text-slate-300">
-                      <Lock className="h-4 w-4 shrink-0 text-emerald-700 dark:text-[#35f2a0] mt-0.5" />
-                      <span>
-                        {t.scanner.passwordPrivacyNote ||
-                          "Zero-Knowledge Privacy: Your password is hashed locally with SHA-1 and only the first 5 characters leave our server."}
-                      </span>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
             {/* TABS 6-9: Tailored Emergency & Threat-Check Inputs */}
             {EMERGENCY_CATEGORY_TABS.includes(activeTab) && (() => {
               const catMeta = t.scanner.emergencyInputs?.[activeTab] || {};
@@ -1370,30 +1270,14 @@ export default function HomeScannerPage() {
                     <AppLoader
                       variant="inline"
                       scene="scan"
-                      label={
-                        activeTab === "darkweb"
-                          ? t.scanner.scanningDarkWebBtn
-                          : t.scanner.analyzingBtn
-                      }
+                      label={t.scanner.analyzingBtn}
                     />
-                    <span>
-                      {activeTab === "darkweb"
-                        ? t.scanner.scanningDarkWebBtn
-                        : t.scanner.analyzingBtn}
-                    </span>
+                    <span>{t.scanner.analyzingBtn}</span>
                   </>
                 ) : (
                   <>
-                    {activeTab === "darkweb" ? (
-                      <ShieldAlert className="h-5 w-5" />
-                    ) : (
-                      <ShieldCheck className="h-5 w-5" />
-                    )}
-                    <span>
-                      {activeTab === "darkweb"
-                        ? t.scanner.scanDarkWebBtn
-                        : t.scanner.analyzeBtn}
-                    </span>
+                    <ShieldCheck className="h-5 w-5" />
+                    <span>{t.scanner.analyzeBtn}</span>
                   </>
                 )}
               </Button3D>
@@ -1405,28 +1289,12 @@ export default function HomeScannerPage() {
           <AppLoader
             variant="section"
             scene="scan"
-            label={
-              activeTab === "darkweb"
-                ? t.scanner.scanningDarkWebBtn
-                : t.scanner.analyzingBtn
-            }
-            sublabel={
-              activeTab === "darkweb"
-                ? "Checking public breach records & generating smart recovery guidance"
-                : "Inspecting phishing domains, linguistic urgency & threat signatures"
-            }
+            label={t.scanner.analyzingBtn}
+            sublabel="Inspecting phishing domains, linguistic urgency & threat signatures"
           />
         )}
 
-        {!isAnalyzing && activeTab === "darkweb" && darkwebResult && (
-          <DarkWebResultCard
-            result={darkwebResult}
-            t={t}
-            onReset={handleResetAll}
-          />
-        )}
-
-        {!isAnalyzing && activeTab !== "darkweb" && scanResult && (
+        {!isAnalyzing && scanResult && (
           <ScanResultCard
             result={scanResult}
             t={t}

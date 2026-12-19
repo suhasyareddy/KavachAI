@@ -226,15 +226,13 @@ export default function CyberScrollExperience({
   const [menu, setMenu] = useState(false);
   const { t } = useLanguage();
   const sh = t.scrollHero || {};
-  const rawNodes = (sh.nodes || []).length ? sh.nodes : [
+  const localizedNodes = (sh.nodes || []).length ? sh.nodes : [
     { t: "Check Links", s: "Spot fake payment & bill sites" },
+    { t: "Fake Arrests", s: "Handle police/CBI video calls" },
     { t: "Unsafe Apps", s: "Check .apk files first" },
     { t: "Alert Family", s: "Warn relative in 1 tap" },
     { t: "Learn & Practice", s: "Simple drills for elders" },
   ];
-  const localizedNodes = rawNodes.filter(
-    (node) => !/arrest|ಅರೆಸ್ಟ್|अरेस्ट|అరెస్ట్/i.test(`${node.t || ""} ${node.s || ""}`)
-  );
   const localizedMenu = (sh.menu || []).length
     ? sh.menu
     : [
@@ -474,35 +472,6 @@ export default function CyberScrollExperience({
         <canvas ref={canvasRef} aria-hidden="true" />
         <div className="kv-vig" />
 
-        {/* Floating Chapters + Live Demo strip cleanly positioned below global fixed Navbar */}
-        <div className="kv-subnav">
-          <Layer r={[0.06, 0.12, 5, 6]} className="kv-menuwrap">
-            <button
-              type="button"
-              className="kv-link"
-              onClick={() => setMenu(!menu)}
-              aria-expanded={menu}
-            >
-              {sh.chaptersLabel || "Quick Guide ▾"}
-            </button>
-            <ul className={`kv-menu ${menu ? "open" : ""}`}>
-              {localizedMenu.map(([l, q], idx) => (
-                <li key={idx}>
-                  <button
-                    type="button"
-                    onClick={() => go(typeof q === "number" ? q : MENU_TARGETS[idx])}
-                  >
-                    {l}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Layer>
-          <button type="button" className="kv-pill" onClick={onDemo}>
-            {sh.openScanner || "Open Scanner +"}
-          </button>
-        </div>
-
         {/* Hero */}
         <Layer r={[-1, -0.5, 0.05, 0.12]} className="kv-hero">
           <h1>{brand}</h1>
@@ -611,6 +580,10 @@ export default function CyberScrollExperience({
             </button>
           </Layer>
         </div>
+
+        <Layer r={[0.66, 0.7, 0.86, 0.9]} className="kv-hudw">
+          <Hud arrestTypes={sh.arrestTypes} />
+        </Layer>
 
         <div className="kv-rail">
           <div ref={railRef} />

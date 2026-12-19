@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ScanSearch,
+  ShieldAlert,
   BarChart3,
   GraduationCap,
   BookOpen,
@@ -24,12 +25,25 @@ export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems = [
-    { href: "/", label: t.nav.scanner, icon: ScanSearch },
-    { href: "/dashboard", label: t.nav.dashboard, icon: BarChart3 },
-    { href: "/learn", label: t.nav.learn, icon: GraduationCap },
-    { href: "/about", label: t.nav.about, icon: BookOpen },
-    { href: "/login", label: t.nav.login, icon: LogIn },
+    { href: "/#scanner-workspace", matchPath: "/", label: t.nav.scanner, icon: ScanSearch, isScanner: true },
+    { href: "/sos", matchPath: "/sos", label: t.nav.sos, icon: ShieldAlert },
+    { href: "/dashboard", matchPath: "/dashboard", label: t.nav.dashboard, icon: BarChart3 },
+    { href: "/learn", matchPath: "/learn", label: t.nav.learn, icon: GraduationCap },
+    { href: "/about", matchPath: "/about", label: t.nav.about, icon: BookOpen },
+    { href: "/login", matchPath: "/login", label: t.nav.login, icon: LogIn },
   ];
+
+  const handleNavClick = (e, item, closeMobile = false) => {
+    if (closeMobile) setMobileOpen(false);
+    if (item.isScanner && pathname === "/") {
+      e.preventDefault();
+      const target = document.getElementById("scanner-workspace");
+      if (target) {
+        const targetY = target.getBoundingClientRect().top + window.scrollY - 78;
+        window.scrollTo({ top: targetY, behavior: "smooth" });
+      }
+    }
+  };
 
   const isDark = !mounted || theme === "dark";
 
@@ -68,11 +82,12 @@ export default function Navbar() {
         <nav className="hidden lg:flex items-center gap-1 rounded-full bg-slate-100/90 p-1 border border-slate-200 dark:bg-slate-900/85 dark:border-emerald-500/20">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href;
+            const active = pathname === item.matchPath;
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={(e) => handleNavClick(e, item)}
                 className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold tracking-wider uppercase transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   active
                     ? "bg-emerald-600 text-white border border-emerald-600 shadow-sm dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-400/50 dark:shadow-[0_0_16px_rgba(53,242,160,0.25)]"
@@ -124,6 +139,18 @@ export default function Navbar() {
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
+          <Link
+            href="/sos"
+            onClick={() => {
+              if (typeof window !== "undefined") {
+                window.dispatchEvent(new Event("kavach:sos-trigger"));
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold tracking-wider uppercase text-white border border-red-700 animate-sos-pulse hover:bg-red-700 dark:bg-red-600/30 dark:text-red-100 dark:border-red-400/75 dark:hover:bg-red-600/50 transition-all duration-300 whitespace-nowrap"
+          >
+            <span>{t.nav.sosButton}</span>
+          </Link>
+
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
@@ -144,12 +171,12 @@ export default function Navbar() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {navItems.map((item) => {
                 const Icon = item.icon;
-                const active = pathname === item.href;
+                const active = pathname === item.matchPath;
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    onClick={() => setMobileOpen(false)}
+                    onClick={(e) => handleNavClick(e, item, true)}
                     className={`flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wider border transition-all duration-200 ${
                       active
                         ? "bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-400/50"
