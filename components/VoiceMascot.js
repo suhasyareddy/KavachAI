@@ -52,11 +52,10 @@ export default function VoiceMascot() {
         getMouthOpen={readLiveMouthOpen}
         size={0.26}
         position="bottom-right"
-        particles={16000}
+        particles={1400}
         accent="#ffffff"
         body="#ffffff"
         backdropGlow={isDark ? "#ffffff" : "#0f172a"}
-        spriteShadow={isDark ? "rgba(255,255,255,0.45)" : "rgba(15,23,42,0.85)"}
         zIndex={55}
         onDismiss={handleGhostDismiss}
         className="sr-only"

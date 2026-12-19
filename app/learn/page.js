@@ -36,8 +36,10 @@ export default function CyberAwarenessHubPage() {
   const [score, setScore] = useState(0);
   const [quizCompleted, setQuizCompleted] = useState(false);
 
-  const guides = getLocalizedScamGuides(lang);
-  const [expandedGuideId, setExpandedGuideId] = useState(guides[0].id);
+  const guides = getLocalizedScamGuides(lang).filter(
+    (g) => g.id !== "digital-arrest"
+  );
+  const [expandedGuideId, setExpandedGuideId] = useState(guides[0]?.id || null);
   const [speakingGuideId, setSpeakingGuideId] = useState(null);
 
   useEffect(() => {
@@ -55,7 +57,10 @@ export default function CyberAwarenessHubPage() {
   }, [lang]);
 
   const lx = t.learnExtra || {};
-  const quizScenarios = lx.quizScenarios?.length ? lx.quizScenarios : QUIZ_SCENARIOS;
+  const rawQuizScenarios = lx.quizScenarios?.length ? lx.quizScenarios : QUIZ_SCENARIOS;
+  const quizScenarios = rawQuizScenarios.filter(
+    (q) => !/digital\s*arrest|ಡಿಜಿಟಲ್\s*ಅರೆಸ್ಟ್|डिजिटल\s*अरेस्ट|డిజిటల్\s*అరెస్ట్/i.test(`${q.message || ""} ${q.explanation || ""}`)
+  );
   const officialPortals = lx.officialPortals?.length ? lx.officialPortals : OFFICIAL_PORTALS;
   const currentScenario = quizScenarios[currentIdx] || quizScenarios[0];
 

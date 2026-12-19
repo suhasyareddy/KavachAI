@@ -27,6 +27,23 @@ load_dotenv(dotenv_path=ENV_PATH)
 
 PRIMARY_GROQ_MODEL = "llama-3.3-70b-versatile"
 
+
+def _get_candidate_groq_models() -> List[str]:
+    """Return prioritized Groq text models: GROQ_TEXT_MODEL env var first, then defaults."""
+    configured = os.getenv("GROQ_TEXT_MODEL", "").strip()
+    return list(
+        dict.fromkeys(
+            m
+            for m in (
+                configured,
+                PRIMARY_GROQ_MODEL,
+                "openai/gpt-oss-120b",
+                "openai/gpt-oss-20b",
+            )
+            if m
+        )
+    )
+
 SUPPORTED_LANGUAGES: Dict[str, str] = {
     "en": "English",
     "kn": "Kannada script (ಕನ್ನಡ)",
@@ -286,6 +303,9 @@ async def analyze_with_llm_detailed(
     lang_description = SUPPORTED_LANGUAGES[lang]
     cleaned_text = (text or "").strip()
 
+    candidate_models = _get_candidate_groq_models()
+    primary_model = candidate_models[0]
+
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key or api_key == "your_groq_api_key_here" or not cleaned_text:
         return (
@@ -299,22 +319,8 @@ async def analyze_with_llm_detailed(
                 category_hint=category_hint,
             ),
             False,
-            PRIMARY_GROQ_MODEL,
+            primary_model,
         )
-
-    configured_fallback = os.getenv("GROQ_TEXT_MODEL", "").strip()
-    candidate_models = list(
-        dict.fromkeys(
-            m
-            for m in (
-                PRIMARY_GROQ_MODEL,
-                configured_fallback,
-                "openai/gpt-oss-120b",
-                "openai/gpt-oss-20b",
-            )
-            if m
-        )
-    )
 
     system_prompt = (
         "You are an Indian cybersecurity analyst protecting everyday citizens from "
@@ -405,7 +411,7 @@ async def analyze_with_llm_detailed(
                 category_hint=category_hint,
             ),
             False,
-            PRIMARY_GROQ_MODEL,
+            primary_model,
         )
 
     return (
@@ -419,7 +425,7 @@ async def analyze_with_llm_detailed(
             category_hint=category_hint,
         ),
         False,
-        PRIMARY_GROQ_MODEL,
+        primary_model,
     )
 
 
@@ -529,29 +535,18 @@ async def chat_with_assistant(
     elif has_scam_cues or ml_score >= 42:
         detected_risk = "CAUTION"
 
+    candidate_models = _get_candidate_groq_models()
+    primary_model = candidate_models[0]
+
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key or api_key == "your_groq_api_key_here" or not cleaned:
         return {
             "reply": _build_chat_fallback(cleaned, lang, detected_risk or "SAFE"),
             "language": lang,
             "usedGroq": False,
-            "aiModel": PRIMARY_GROQ_MODEL,
+            "aiModel": primary_model,
             "detectedRiskLevel": detected_risk,
         }
-
-    configured_fallback = os.getenv("GROQ_TEXT_MODEL", "").strip()
-    candidate_models = list(
-        dict.fromkeys(
-            m
-            for m in (
-                PRIMARY_GROQ_MODEL,
-                configured_fallback,
-                "openai/gpt-oss-120b",
-                "openai/gpt-oss-20b",
-            )
-            if m
-        )
-    )
 
     system_prompt = (
         "You are KavachAI Assistant, a calm, trustworthy Indian cybersecurity helper protecting everyday citizens "
@@ -619,12 +614,15 @@ async def translate_text_with_groq(
     lang_description = SUPPORTED_LANGUAGES[lang]
     cleaned = (text or "").strip()
 
+    candidate_models = _get_candidate_groq_models()
+    primary_model = candidate_models[0]
+
     if not cleaned:
         return {
             "translatedText": "",
             "targetLanguage": lang,
             "usedGroq": False,
-            "aiModel": PRIMARY_GROQ_MODEL,
+            "aiModel": primary_model,
         }
 
     api_key = os.getenv("GROQ_API_KEY", "").strip()
@@ -633,22 +631,8 @@ async def translate_text_with_groq(
             "translatedText": cleaned,
             "targetLanguage": lang,
             "usedGroq": False,
-            "aiModel": PRIMARY_GROQ_MODEL,
+            "aiModel": primary_model,
         }
-
-    configured_fallback = os.getenv("GROQ_TEXT_MODEL", "").strip()
-    candidate_models = list(
-        dict.fromkeys(
-            m
-            for m in (
-                PRIMARY_GROQ_MODEL,
-                configured_fallback,
-                "openai/gpt-oss-120b",
-                "openai/gpt-oss-20b",
-            )
-            if m
-        )
-    )
 
     system_prompt = (
         "You are a clear, accurate Indian cybersecurity translator helping everyday citizens and elders "

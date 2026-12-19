@@ -172,13 +172,18 @@ export default function DarkWebResultCard({ result, t, onReset }) {
             <RiskIcon className="h-3.5 w-3.5" />
             <span>{riskConfig.label}</span>
           </span>
-
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900 dark:border-emerald-400/45 dark:bg-emerald-500/15 dark:text-emerald-200">
-            <Sparkles className="h-3.5 w-3.5 text-emerald-700 dark:text-[#35f2a0]" />
-            <span>{result.usedGroq ? "Smart AI + Breach Check" : "Breach Check"}</span>
-          </span>
         </div>
       </div>
+
+      {(result.isDemoData || result.source === "demo") && (
+        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs sm:text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-300" />
+          <span>
+            {t.scanner?.demoBannerNote ||
+              "Simulated Demo Result: No live HaveIBeenPwned or XposedOrNot servers were contacted in Demo Mode. Switch to Live API in the top bar to check real breach records."}
+          </span>
+        </div>
+      )}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Breach Count Summary Panel */}

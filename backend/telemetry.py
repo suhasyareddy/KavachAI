@@ -1,6 +1,6 @@
 from collections import deque
 from threading import Lock
-from typing import Dict
+from typing import Dict, List
 
 from database import get_chartjs_stats
 from schemas import (
@@ -11,6 +11,13 @@ from schemas import (
     DashboardRiskSlice,
     DashboardTickerItem,
 )
+
+_CATEGORY_BAR_COLORS: List[str] = [
+    "bg-red-500",
+    "bg-amber-500",
+    "bg-orange-500",
+    "bg-rose-600",
+]
 
 
 def _format_indian_number(value: int) -> str:
@@ -31,133 +38,44 @@ def _format_indian_number(value: int) -> str:
 
 
 class TelemetryStore:
-    """Thread-safe in-memory store for dashboard KPIs, breakdown, and live ticker."""
+    """
+    Thread-safe telemetry bridge backed by real SQLite database aggregates
+    (scam_stats.db) without fabricated baseline offsets.
+    """
 
     def __init__(self) -> None:
         self._lock = Lock()
-        self._total_scans = 148920
-        self._risk_counts: Dict[str, int] = {
-            "HIGH_RISK": 52340,
-            "CAUTION": 35740,
-            "SAFE": 60840,
-        }
-        self._categories = [
-            {
-                "name": "Digital Arrest (Fake CBI / Police)",
-                "count": 18420,
-                "color": "bg-red-500",
-                "keywords": ["arrest", "cbi", "police", "trai", "warrant", "cyber cell"],
-            },
-            {
-                "name": "Fake BESCOM / Electricity Bill",
-                "count": 14190,
-                "color": "bg-amber-500",
-                "keywords": ["bescom", "electricity", "power", "meter", "utility", "bill"],
-            },
-            {
-                "name": "Fake Courier / Customs Parcel",
-                "count": 11250,
-                "color": "bg-orange-500",
-                "keywords": ["courier", "fedex", "customs", "parcel", "seized", "ivr"],
-            },
-            {
-                "name": "Malicious APK (RTO / Wedding / KYC)",
-                "count": 8480,
-                "color": "bg-rose-600",
-                "keywords": ["apk", "challan", "rto", "wedding", "trojan", "kyc"],
-            },
-        ]
-        self._next_alert_num = 9042
-        self._ticker: deque = deque(
-            [
-                {
-                    "id": "ALT-9041",
-                    "city": "Indiranagar, Bengaluru",
-                    "type": "Digital Arrest",
-                    "risk": "HIGH_RISK",
-                    "time": "2 mins ago",
-                    "summary": "Fake 'TRAI + Mumbai Cyber Cell' video call demanding ₹1.5L verification deposit.",
-                },
-                {
-                    "id": "ALT-9040",
-                    "city": "Whitefield, Bengaluru",
-                    "type": "Fake BESCOM SMS",
-                    "risk": "HIGH_RISK",
-                    "time": "6 mins ago",
-                    "summary": "SMS claiming meter disconnection at 9:30 PM with .top phishing payment URL.",
-                },
-                {
-                    "id": "ALT-9039",
-                    "city": "Koramangala, Bengaluru",
-                    "type": "Malicious APK",
-                    "risk": "HIGH_RISK",
-                    "time": "11 mins ago",
-                    "summary": "WhatsApp file 'Wedding_Card_Invite.apk' flagged for SMS OTP-stealing permissions.",
-                },
-                {
-                    "id": "ALT-9038",
-                    "city": "Jayanagar, Bengaluru",
-                    "type": "UPI Collect Fraud",
-                    "risk": "CAUTION",
-                    "time": "17 mins ago",
-                    "summary": "OLX buyer sent ₹15,000 'Receive Money' UPI request instead of sending payment.",
-                },
-                {
-                    "id": "ALT-9037",
-                    "city": "HSR Layout, Bengaluru",
-                    "type": "Fake Courier Call",
-                    "risk": "HIGH_RISK",
-                    "time": "24 mins ago",
-                    "summary": "IVR claiming FedEx parcel to Thailand seized; asked caller to press 9 for officer.",
-                },
-            ],
-            maxlen=12,
-        )
+        self._next_alert_num = 1
+        # Optional in-process summaries of live session high/caution detections
+        self._session_ticker: deque = deque(maxlen=10)
 
     def record_scan(self, result: AnalyzeResponse) -> None:
+        if result.riskLevel not in ("HIGH_RISK", "CAUTION"):
+            return
+        summary = (result.explanation or "").strip()
+        if len(summary) > 120:
+            summary = summary[:117].rstrip() + "..."
         with self._lock:
-            self._total_scans += 1
-            self._risk_counts[result.riskLevel] = (
-                self._risk_counts.get(result.riskLevel, 0) + 1
+            alert_id = f"LIVE-{self._next_alert_num}"
+            self._next_alert_num += 1
+            self._session_ticker.appendleft(
+                {
+                    "id": alert_id,
+                    "city": "Live Session Scan",
+                    "type": result.category[:40],
+                    "risk": result.riskLevel,
+                    "time": "Just now",
+                    "summary": summary or f"Detected {result.category}.",
+                }
             )
-
-            category_lower = result.category.lower()
-            if result.riskLevel in ("HIGH_RISK", "CAUTION"):
-                matched = False
-                for item in self._categories:
-                    if any(kw in category_lower for kw in item["keywords"]):
-                        item["count"] += 1
-                        matched = True
-                        break
-                if not matched:
-                    self._categories[0]["count"] += 1
-
-                alert_id = f"ALT-{self._next_alert_num}"
-                self._next_alert_num += 1
-                summary = result.explanation.strip()
-                if len(summary) > 120:
-                    summary = summary[:117].rstrip() + "..."
-                self._ticker.appendleft(
-                    {
-                        "id": alert_id,
-                        "city": "Bengaluru Live Scan",
-                        "type": result.category[:40],
-                        "risk": result.riskLevel,
-                        "time": "Just now",
-                        "summary": summary,
-                    }
-                )
 
     def record_sos(self, scam_type: str, language: str = "en") -> None:
         clean_scam = (scam_type or "Digital Arrest SOS").strip()[:40]
         lang_upper = (language or "en").strip().upper()
         with self._lock:
-            self._total_scans += 1
-            self._risk_counts["HIGH_RISK"] = self._risk_counts.get("HIGH_RISK", 0) + 1
-            self._categories[0]["count"] += 1
             alert_id = f"SOS-{self._next_alert_num}"
             self._next_alert_num += 1
-            self._ticker.appendleft(
+            self._session_ticker.appendleft(
                 {
                     "id": alert_id,
                     "city": f"Citizen SOS ({lang_upper})",
@@ -175,69 +93,106 @@ class TelemetryStore:
         db_high = int(sqlite_summary.get("highRiskCount", 0))
         db_caution = int(sqlite_summary.get("cautionCount", 0))
         db_safe = int(sqlite_summary.get("safeCount", 0))
+        sos_alerts_count = int(sqlite_summary.get("sosAlertsCount", 0))
 
-        with self._lock:
-            high_count = 52340 + db_high
-            caution_count = 35740 + db_caution
-            safe_count = 60840 + db_safe
-            total_all = max(1, 148920 + db_total)
-
-            high_pct = round((high_count / total_all) * 100)
-            caution_pct = round((caution_count / total_all) * 100)
+        if db_total > 0:
+            high_pct = round((db_high / db_total) * 100)
+            caution_pct = round((db_caution / db_total) * 100)
             safe_pct = max(0, 100 - high_pct - caution_pct)
+        else:
+            high_pct = 0
+            caution_pct = 0
+            safe_pct = 0
 
-            max_cat_count = max((c["count"] for c in self._categories), default=1)
-            categories = [
+        top_cat_chart = sqlite_stats.get("topCategoriesChart", {})
+        raw_cat_labels = list(top_cat_chart.get("labels") or [])
+        raw_cat_counts = list(
+            ((top_cat_chart.get("datasets") or [{}])[0]).get("data") or []
+        )
+        max_cat_count = max((int(c) for c in raw_cat_counts[:4]), default=0)
+
+        categories: List[DashboardCategory] = []
+        for idx, (label, raw_cnt) in enumerate(zip(raw_cat_labels[:4], raw_cat_counts[:4])):
+            cnt = int(raw_cnt)
+            pct = (
+                min(100, max(4, round((cnt / max_cat_count) * 100)))
+                if max_cat_count > 0 and cnt > 0
+                else 0
+            )
+            categories.append(
                 DashboardCategory(
-                    name=c["name"],
-                    count=c["count"],
-                    percent=min(100, max(10, round((c["count"] / max_cat_count) * 88))),
-                    color=c["color"],
+                    name=str(label),
+                    count=cnt,
+                    percent=pct,
+                    color=_CATEGORY_BAR_COLORS[idx % len(_CATEGORY_BAR_COLORS)],
                 )
-                for c in self._categories
-            ]
-
-            risk_breakdown = [
-                DashboardRiskSlice(
-                    label="High Risk",
-                    value=high_pct,
-                    count=high_count,
-                    stroke="#ef4444",
-                    badgeClass="bg-red-100 text-red-700 border-red-200",
-                ),
-                DashboardRiskSlice(
-                    label="Suspicious",
-                    value=caution_pct,
-                    count=caution_count,
-                    stroke="#f59e0b",
-                    badgeClass="bg-amber-100 text-amber-800 border-amber-200",
-                ),
-                DashboardRiskSlice(
-                    label="Safe",
-                    value=safe_pct,
-                    count=safe_count,
-                    stroke="#10b981",
-                    badgeClass="bg-emerald-100 text-emerald-800 border-emerald-200",
-                ),
-            ]
-
-            kpis = DashboardKPIs(
-                totalScans=_format_indian_number(148920 + db_total),
-                scamsBlocked=_format_indian_number(high_count),
-                topScamType=sqlite_summary.get("topCategory") or "Digital Arrest",
-                topLanguage="English / Kannada",
-                weeklyGrowth="+18.4% vs last week",
-                savedEstimate="₹4.2 Cr+ protected",
             )
 
-            ticker = [DashboardTickerItem(**item) for item in self._ticker]
+        risk_breakdown = [
+            DashboardRiskSlice(
+                label="High Risk",
+                value=high_pct,
+                count=db_high,
+                stroke="#ef4444",
+                badgeClass="bg-red-100 text-red-700 border-red-200",
+            ),
+            DashboardRiskSlice(
+                label="Suspicious",
+                value=caution_pct,
+                count=db_caution,
+                stroke="#f59e0b",
+                badgeClass="bg-amber-100 text-amber-800 border-amber-200",
+            ),
+            DashboardRiskSlice(
+                label="Safe",
+                value=safe_pct,
+                count=db_safe,
+                stroke="#10b981",
+                badgeClass="bg-emerald-100 text-emerald-800 border-emerald-200",
+            ),
+        ]
 
-            return DashboardResponse(
-                kpis=kpis,
-                categories=categories,
-                riskBreakdown=risk_breakdown,
-                liveTicker=ticker,
+        kpis = DashboardKPIs(
+            totalScans=_format_indian_number(db_total),
+            scamsBlocked=_format_indian_number(db_high),
+            topScamType=sqlite_summary.get("topCategory") or "None logged",
+            topLanguage="EN / KN / HI / TE",
+            weeklyGrowth=f"{db_caution} caution • {db_safe} safe (SQLite)",
+            savedEstimate=f"{sos_alerts_count} SOS alerts logged",
+        )
+
+        # Build liveTicker purely from real SQLite scan_logs + current-session events
+        recent_rows = list(sqlite_stats.get("recentMetadata") or [])
+        with self._lock:
+            session_items = [DashboardTickerItem(**item) for item in self._session_ticker]
+
+        db_ticker_items: List[DashboardTickerItem] = []
+        for idx, row in enumerate(recent_rows):
+            scan_type = str(row.get("scanType") or "text").upper()
+            risk_lvl = str(row.get("riskLevel") or "CAUTION")
+            category = str(row.get("scamCategory") or "AI Threat Analysis")
+            ts = str(row.get("timestamp") or "")
+            db_ticker_items.append(
+                DashboardTickerItem(
+                    id=f"DB-{idx + 1}",
+                    city=f"SQLite Channel: {scan_type}",
+                    type=category[:40],
+                    risk=risk_lvl if risk_lvl in ("HIGH_RISK", "CAUTION", "SAFE") else "CAUTION",
+                    time=ts,
+                    summary=f"Anonymized {scan_type.lower()} scan logged with risk classification {risk_lvl}.",
+                )
             )
+
+        combined_ticker = (session_items + db_ticker_items)[:10]
+
+        return DashboardResponse(
+            kpis=kpis,
+            categories=categories,
+            riskBreakdown=risk_breakdown,
+            liveTicker=combined_ticker,
+            isDemoData=False,
+            dataSource="database",
+        )
 
 
 telemetry_store = TelemetryStore()

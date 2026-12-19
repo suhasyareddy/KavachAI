@@ -52,6 +52,8 @@ class UrlInspectionResult(BaseModel):
     redFlags: List[str] = Field(default_factory=list)
     securityFlags: List[str] = Field(default_factory=list)
     urlhausStatus: str = "unchecked"
+    probeBlocked: bool = False
+    probeBlockReason: Optional[str] = None
 
 
 class RuleLayerDetails(BaseModel):
@@ -146,6 +148,8 @@ class ScanImageResponse(ScanTextResponse):
     extractedText: str = ""
     ocrEngine: str = "easyocr"
     ocrLanguages: List[str] = Field(default_factory=lambda: ["en", "hi"])
+    ocrSucceeded: bool = True
+    ocrWarning: Optional[str] = None
     qrPayloads: List[str] = Field(default_factory=list)
     qrUrls: List[str] = Field(default_factory=list)
     preprocessingApplied: List[str] = Field(default_factory=list)
@@ -225,6 +229,8 @@ class DashboardResponse(BaseModel):
     categories: List[DashboardCategory]
     riskBreakdown: List[DashboardRiskSlice]
     liveTicker: List[DashboardTickerItem]
+    isDemoData: bool = False
+    dataSource: Literal["database", "demo"] = "database"
 
 
 class ChartJsDataset(BaseModel):

@@ -226,13 +226,15 @@ export default function CyberScrollExperience({
   const [menu, setMenu] = useState(false);
   const { t } = useLanguage();
   const sh = t.scrollHero || {};
-  const localizedNodes = (sh.nodes || []).length ? sh.nodes : [
+  const rawNodes = (sh.nodes || []).length ? sh.nodes : [
     { t: "Check Links", s: "Spot fake payment & bill sites" },
-    { t: "Fake Arrests", s: "Handle police/CBI video calls" },
     { t: "Unsafe Apps", s: "Check .apk files first" },
     { t: "Alert Family", s: "Warn relative in 1 tap" },
     { t: "Learn & Practice", s: "Simple drills for elders" },
   ];
+  const localizedNodes = rawNodes.filter(
+    (node) => !/arrest|ಅರೆಸ್ಟ್|अरेस्ट|అరెస్ట్/i.test(`${node.t || ""} ${node.s || ""}`)
+  );
   const localizedMenu = (sh.menu || []).length
     ? sh.menu
     : [
@@ -536,7 +538,8 @@ export default function CyberScrollExperience({
           <h2>{sh.mapTitle || `Five simple ways ${brand} keeps you safe`}</h2>
         </Layer>
         {NODE_COORDS.map((n, idx) => {
-          const item = localizedNodes[idx] || localizedNodes[0];
+          const item = localizedNodes[idx];
+          if (!item) return null;
           return (
             <div
               className="kv-node"
@@ -608,10 +611,6 @@ export default function CyberScrollExperience({
             </button>
           </Layer>
         </div>
-
-        <Layer r={[0.66, 0.7, 0.86, 0.9]} className="kv-hudw">
-          <Hud arrestTypes={sh.arrestTypes} />
-        </Layer>
 
         <div className="kv-rail">
           <div ref={railRef} />

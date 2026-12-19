@@ -159,7 +159,7 @@ def _is_trivially_fake_number(digits_only: str) -> bool:
 def inspect_phone_number(
     phone_input: Optional[str],
     caller_script: str = "",
-    db_path: Path = DB_PATH,
+    db_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """
     Parse and inspect a phone number with Google's phonenumbers library,
@@ -321,7 +321,10 @@ def inspect_phone_number(
         security_flags.append("Foreign Toll-Free Impersonation")
 
     # 5. Community report count in SQLite scam_stats.db
-    prior_reports = get_reported_number_count(normalized_key, db_path=db_path)
+    try:
+        prior_reports = get_reported_number_count(normalized_key, db_path=db_path)
+    except Exception:
+        prior_reports = 0
     if prior_reports > 0:
         telecom_score = max(telecom_score, min(96, 65 + prior_reports * 8))
         red_flags.append(
@@ -354,7 +357,7 @@ def inspect_phone_number(
 def record_high_risk_call_report(
     call_report: Dict[str, Any],
     scam_type: str = "Spam / Fraud Call",
-    db_path: Path = DB_PATH,
+    db_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Increment the community report counter in scam_stats.db for a high-risk caller number."""
     phone_key = (call_report or {}).get("normalizedNumber", "").strip()

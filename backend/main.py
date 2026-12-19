@@ -1,18 +1,19 @@
 import asyncio
 import io
+import logging
 import os
 import re
-import secrets
 import sys
 from pathlib import Path
-from typing import Dict
 
 from dotenv import load_dotenv
 import edge_tts
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 import gtts
+from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 
 BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
@@ -28,6 +29,7 @@ import darkweb_checker
 from darkweb_checker import validate_email_address
 import llm_analyzer
 from database import (
+    check_db_health,
     get_chartjs_stats,
     infer_text_or_url_type,
     init_db,
@@ -62,6 +64,7 @@ from schemas import (
     TtsRequest,
     VerifyOtpPayload,
 )
+from security import build_rate_limit_dependency, get_input_limits
 from telemetry import telemetry_store
 from text_scanner import (
     _build_red_flags,
@@ -74,6 +77,8 @@ from text_scanner import (
     scan_text_three_layers,
 )
 
+
+logger = logging.getLogger("kavachai.api")
 
 # Load backend/.env reliably regardless of working directory
 ENV_PATH = BASE_DIR / ".env"
@@ -101,9 +106,68 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Ephemeral in-memory OTP store for development/demo flows
-_OTP_STORE: Dict[str, str] = {}
-_REJECTED_TEST_KEYS = {"badpass", "wrongpass", "invalid"}
+
+@app.exception_handler(Exception)
+async def sanitized_unhandled_exception_handler(request: Request, exc: Exception):
+    """Log detailed tracebacks server-side and return a sanitized 500 error publicly."""
+    logger.exception("Unhandled API exception on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "An unexpected internal error occurred. Please try again later."},
+    )
+
+
+_SUPPORTED_LANGUAGE_ALIASES = {
+    "en": "en",
+    "english": "en",
+    "hi": "hi",
+    "hindi": "hi",
+    "kn": "kn",
+    "kannada": "kn",
+    "te": "te",
+    "telugu": "te",
+}
+
+
+def _validate_language_code(raw_language: str | None) -> str:
+    """Validate and normalize supported UI/speech languages."""
+    raw = (raw_language or "en").strip().lower()
+    normalized = _SUPPORTED_LANGUAGE_ALIASES.get(raw)
+    if not normalized:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported language. Supported languages: en, hi, kn, te.",
+        )
+    return normalized
+
+
+def _validate_text_field(
+    raw_value: str | None,
+    max_chars: int,
+    field_label: str,
+    *,
+    allow_empty: bool = False,
+    allow_newlines: bool = True,
+) -> str:
+    """Validate text length and reject control characters before external service calls."""
+    value = raw_value or ""
+    if "\x00" in value or (not allow_newlines and ("\n" in value or "\r" in value)):
+        raise HTTPException(
+            status_code=400,
+            detail=f"{field_label} contains invalid characters.",
+        )
+    cleaned = value.strip()
+    if not cleaned and not allow_empty:
+        raise HTTPException(status_code=400, detail=f"{field_label} cannot be empty.")
+    if len(cleaned) > max_chars:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{field_label} exceeds maximum allowed length of {max_chars} characters.",
+        )
+    return cleaned
+
+# Authentication endpoints below are safely disabled until persistent user storage
+# and signed server session verification are implemented.
 
 
 @app.get("/")
@@ -118,20 +182,42 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    """Health check polled by frontend AppModeContext (GET /health)."""
-    return {
-        "status": "ok",
+    """Health check polled by frontend AppModeContext (GET /health) with DB readiness status."""
+    db_health = await asyncio.to_thread(check_db_health)
+    is_healthy = db_health.get("status") == "ok"
+    payload = {
+        "status": "ok" if is_healthy else "degraded",
         "service": "KavachAI FastAPI Backend",
         "groqConfigured": bool(get_groq_api_key()),
+        "database": db_health,
     }
+    return JSONResponse(status_code=200 if is_healthy else 503, content=payload)
 
 
-@app.post("/api/analyze", response_model=AnalyzeResponse)
+async def _record_scan_safely(scan_type: str, result: AnalyzeResponse) -> None:
+    """Persist anonymized scan telemetry without failing completed user scans on transient DB errors."""
+    try:
+        await asyncio.to_thread(
+            log_scan_metadata, scan_type, result.category, result.riskLevel  # type: ignore[arg-type]
+        )
+    except SQLAlchemyError as exc:
+        logger.error("Non-fatal DB error while logging scan telemetry: %s", type(exc).__name__)
+    except Exception as exc:
+        logger.error("Unexpected error while logging scan telemetry: %s", type(exc).__name__)
+    telemetry_store.record_scan(result)
+
+
+@app.post(
+    "/api/analyze",
+    response_model=AnalyzeResponse,
+    dependencies=[Depends(build_rate_limit_dependency("scan"))],
+)
 async def analyze_submission(request: Request) -> AnalyzeResponse:
     """
     Analyze text/URL, screenshot, audio, or APK submissions.
     Accepts either multipart/form-data (with uploaded file) or application/json.
     """
+    limits = get_input_limits()
     content_type = request.headers.get("content-type", "").lower()
 
     if "multipart/form-data" in content_type:
@@ -139,11 +225,17 @@ async def analyze_submission(request: Request) -> AnalyzeResponse:
         submission_type = str(form.get("type") or "text").strip().lower()
         if submission_type not in ("text", "screenshot", "audio", "apk"):
             raise HTTPException(
-                status_code=400, detail=f"Unsupported submission type: {submission_type}"
+                status_code=400,
+                detail="Unsupported submission type. Allowed types: text, screenshot, audio, apk.",
             )
 
-        language = str(form.get("language") or "en").strip().lower()
-        text_content = str(form.get("input") or form.get("content") or "")
+        language = _validate_language_code(str(form.get("language") or "en"))
+        text_content = _validate_text_field(
+            str(form.get("input") or form.get("content") or ""),
+            limits["max_text_chars"],
+            "Submission text",
+            allow_empty=(submission_type != "text"),
+        )
 
         upload = form.get("file")
         file_bytes = None
@@ -178,8 +270,7 @@ async def analyze_submission(request: Request) -> AnalyzeResponse:
             if submission_type == "text"
             else submission_type
         )
-        log_scan_metadata(db_type, result.category, result.riskLevel)  # type: ignore[arg-type]
-        telemetry_store.record_scan(result)
+        await _record_scan_safely(db_type, result)
         return result
 
     try:
@@ -187,10 +278,26 @@ async def analyze_submission(request: Request) -> AnalyzeResponse:
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON request body.")
 
-    payload = AnalyzeJsonRequest.model_validate(raw_body)
+    try:
+        payload = AnalyzeJsonRequest.model_validate(raw_body)
+    except ValidationError as exc:
+        logger.warning("Rejected invalid /api/analyze JSON payload: %s", exc.error_count())
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid request payload. Please verify your submission fields.",
+        ) from exc
+
+    normalized_language = _validate_language_code(payload.language)
+    cleaned_content = _validate_text_field(
+        payload.content,
+        limits["max_text_chars"],
+        "Submission content",
+        allow_empty=True,
+    )
+
     if (
         payload.type in ("text", "apk")
-        and not payload.content.strip()
+        and not cleaned_content
         and not payload.recorded_audio_sample
     ):
         raise HTTPException(
@@ -199,20 +306,19 @@ async def analyze_submission(request: Request) -> AnalyzeResponse:
 
     if payload.type == "text":
         scan_data = await scan_text_three_layers(
-            text=payload.content, language=payload.language
+            text=cleaned_content, language=normalized_language
         )
         result = AnalyzeResponse(**scan_data)
-        db_type = infer_text_or_url_type(payload.content)
+        db_type = infer_text_or_url_type(cleaned_content)
     else:
         result, _ = await analyze_with_groq(
             submission_type=payload.type,
-            content=payload.content,
-            language=payload.language,
+            content=cleaned_content,
+            language=normalized_language,
             recorded_audio=payload.recorded_audio_sample,
         )
         db_type = "image" if payload.type == "screenshot" else payload.type
-    log_scan_metadata(db_type, result.category, result.riskLevel)  # type: ignore[arg-type]
-    telemetry_store.record_scan(result)
+    await _record_scan_safely(db_type, result)
     return result
 
 
@@ -293,7 +399,14 @@ async def _run_specialized_llm_scan(
 
     resolved_category = str(llm_result.get("scam_type") or "Threat Analysis").strip()
     if call_report is not None and risk_level == "HIGH_RISK" and call_report.get("normalizedNumber"):
-        call_report = record_high_risk_call_report(call_report, scam_type=resolved_category)
+        try:
+            call_report = await asyncio.to_thread(
+                record_high_risk_call_report, call_report, scam_type=resolved_category
+            )
+        except SQLAlchemyError as exc:
+            logger.error("Non-fatal DB error while recording high-risk call report: %s", type(exc).__name__)
+        except Exception as exc:
+            logger.error("Unexpected error while recording high-risk call report: %s", type(exc).__name__)
 
     merged_flags = list(
         dict.fromkeys(
@@ -349,6 +462,7 @@ async def _run_scan_text_pipeline(
     category_hint: str | None = None,
     phone_number: str | None = None,
     sender_header: str | None = None,
+    source_kind: str = "text",
 ) -> dict:
     """Shared 3-stage text pipeline with real telecom + bank TRAI DLT + LLM inspections."""
     cleaned_text = (raw_text or "").strip()
@@ -356,7 +470,9 @@ async def _run_scan_text_pipeline(
     rule_result = await analyze_rules_async(cleaned_text)
 
     if category_hint == "spam_call" or (phone_number and phone_number.strip()):
-        call_report = inspect_phone_number(phone_number, caller_script=cleaned_text)
+        call_report = await asyncio.to_thread(
+            inspect_phone_number, phone_number, caller_script=cleaned_text
+        )
         return await _run_specialized_llm_scan(
             cleaned_text=cleaned_text,
             ml_result=ml_result,
@@ -386,10 +502,15 @@ async def _run_scan_text_pipeline(
         language=language,
         extra_security_flags=extra_security_flags,
         category_hint=category_hint,
+        source_kind=source_kind,
     )
 
 
-@app.post("/api/scan-text", response_model=ScanTextResponse)
+@app.post(
+    "/api/scan-text",
+    response_model=ScanTextResponse,
+    dependencies=[Depends(build_rate_limit_dependency("scan"))],
+)
 async def scan_text(payload: ScanTextRequest) -> ScanTextResponse:
     """
     Real 3-stage SMS/text scam scanner:
@@ -397,42 +518,62 @@ async def scan_text(payload: ScanTextRequest) -> ScanTextResponse:
       2. Heuristic & URL Check: Extract URLs, flag suspicious TLDs/IPs/shorteners/.apk & 3 buckets
       3. Groq AI Explanation: Send text, ML score, and red flags to llama-3.3-70b-versatile
     """
-    raw_text = (payload.text if payload.text is not None else payload.content) or ""
-    if not raw_text.strip():
-        raise HTTPException(status_code=400, detail="Text input cannot be empty.")
+    limits = get_input_limits()
+    raw_text = payload.text if payload.text is not None else payload.content
+    cleaned_text = _validate_text_field(
+        raw_text, limits["max_text_chars"], "Text input"
+    )
+    normalized_language = _validate_language_code(payload.language)
+    cleaned_phone = _validate_text_field(
+        payload.phone_number,
+        limits["max_phone_chars"],
+        "Phone number",
+        allow_empty=True,
+        allow_newlines=False,
+    )
+    cleaned_sender = _validate_text_field(
+        payload.sender_header,
+        limits["max_sender_chars"],
+        "Sender header",
+        allow_empty=True,
+        allow_newlines=False,
+    )
 
-    cleaned_text = raw_text.strip()
     scan_data = await _run_scan_text_pipeline(
         cleaned_text,
-        payload.language,
+        normalized_language,
         category_hint=payload.category_hint,
-        phone_number=payload.phone_number,
-        sender_header=payload.sender_header,
+        phone_number=cleaned_phone or None,
+        sender_header=cleaned_sender or None,
     )
 
     response = ScanTextResponse(**scan_data)
     db_scan_type = (
         "call"
-        if (payload.category_hint == "spam_call" or (payload.phone_number and payload.phone_number.strip()))
+        if (payload.category_hint == "spam_call" or bool(cleaned_phone))
         else infer_text_or_url_type(cleaned_text)
     )
-    log_scan_metadata(
-        db_scan_type, response.category, response.riskLevel
-    )
-    telemetry_store.record_scan(response)
+    await _record_scan_safely(db_scan_type, response)
     return response
 
 
-@app.post("/api/scan-image", response_model=ScanImageResponse)
+@app.post(
+    "/api/scan-image",
+    response_model=ScanImageResponse,
+    dependencies=[Depends(build_rate_limit_dependency("scan"))],
+)
 async def scan_image(
     file: UploadFile = File(...),
     language: str = Form("en"),
     input: str = Form(""),
+    vision_consent: bool = Form(False),
 ) -> ScanImageResponse:
     """
-    Extract text from an uploaded screenshot (.png, .jpg, .jpeg) via EasyOCR
-    (English + Hindi/Devanagari) and feed it directly into the /api/scan-text pipeline.
+    Extract text from an uploaded screenshot (.png, .jpg, .jpeg, .webp) via EasyOCR
+    (English + Hindi/Devanagari), optional regional PyTesseract, and consented
+    Groq Vision fallback, then feed it directly into the /api/scan-text pipeline.
     """
+    limits = get_input_limits()
     file_bytes = await file.read()
     filename = file.filename
     content_type = file.content_type
@@ -442,59 +583,98 @@ async def scan_image(
     if validation_error:
         raise HTTPException(status_code=400, detail=validation_error)
 
+    normalized_language = _validate_language_code(language)
+    cleaned_input = _validate_text_field(
+        input, limits["max_text_chars"], "Additional note", allow_empty=True
+    )
+
     try:
-        ocr_info = image_scanner.extract_text_and_qr_from_image(file_bytes)
+        ocr_info = await asyncio.to_thread(
+            image_scanner.extract_text_and_qr_from_image,
+            file_bytes,
+            normalized_language,
+            allow_vision_ocr=bool(vision_consent),
+        )
+    except ValueError as exc:
+        logger.warning("Image OCR rejected uploaded image: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=400,
+            detail="Unable to decode uploaded image. Please upload a valid PNG, JPEG, or WebP screenshot.",
+        ) from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        logger.exception("Image OCR runtime failure")
+        raise HTTPException(
+            status_code=500,
+            detail="Image text extraction is currently unavailable. Please try again later.",
+        ) from exc
+    except Exception as exc:
+        logger.exception("Unexpected error during screenshot OCR")
+        raise HTTPException(
+            status_code=500,
+            detail="Image scanning failed unexpectedly. Please try again later.",
+        ) from exc
 
     extracted_text = ocr_info["extractedText"]
     qr_payloads = ocr_info["qrPayloads"]
     qr_urls = ocr_info["qrUrls"]
+    ocr_succeeded = bool(ocr_info.get("ocrSucceeded", True))
+    ocr_warning = ocr_info.get("ocrWarning")
 
     extra_flags: list[str] = []
     if qr_urls:
         extra_flags.append("QR code URL")
     elif qr_payloads:
         extra_flags.append("QR code payload")
+    if ocr_warning and not ocr_succeeded:
+        extra_flags.append("Incomplete regional script OCR")
 
     parts = [extracted_text]
     if qr_payloads:
         parts.append("QR Payloads: " + " ".join(qr_payloads))
-    if input.strip():
-        parts.append(input.strip())
+    if cleaned_input:
+        parts.append(cleaned_input)
 
     combined_input = "\n".join(p for p in parts if p).strip()
     if not combined_input:
-        combined_input = "Uploaded screenshot contains no readable text."
+        combined_input = (
+            ocr_warning
+            or "Uploaded screenshot contains no readable text."
+        )
 
     scan_data = await _run_scan_text_pipeline(
-        combined_input, language, extra_security_flags=extra_flags
+        combined_input, normalized_language, extra_security_flags=extra_flags
     )
     response = ScanImageResponse(
         **scan_data,
         extractedText=extracted_text,
         ocrEngine=ocr_info["ocrEngine"],
         ocrLanguages=ocr_info["ocrLanguages"],
+        ocrSucceeded=ocr_succeeded,
+        ocrWarning=ocr_warning,
         qrPayloads=qr_payloads,
         qrUrls=qr_urls,
         preprocessingApplied=ocr_info["preprocessingApplied"],
     )
-    log_scan_metadata("image", response.category, response.riskLevel)
-    telemetry_store.record_scan(response)
+    await _record_scan_safely("image", response)
     return response
 
 
-@app.post("/api/scan-audio", response_model=ScanAudioResponse)
+@app.post(
+    "/api/scan-audio",
+    response_model=ScanAudioResponse,
+    dependencies=[Depends(build_rate_limit_dependency("scan"))],
+)
 async def scan_audio(
     file: UploadFile = File(...),
     language: str = Form("en"),
     input: str = Form(""),
 ) -> ScanAudioResponse:
     """
-    Transcribe uploaded audio (.mp3, .wav, .ogg, .m4a) using Groq's hosted
+    Transcribe uploaded audio (.mp3, .wav, .ogg, .m4a, .webm) using Groq's hosted
     Whisper API (whisper-large-v3) and feed the transcript directly into the
     /api/scan-text ML + Groq pipeline.
     """
+    limits = get_input_limits()
     file_bytes = await file.read()
     filename = file.filename or "audio.mp3"
     content_type = file.content_type
@@ -503,6 +683,11 @@ async def scan_audio(
     validation_error = validate_scan_audio(filename, content_type, file_bytes)
     if validation_error:
         raise HTTPException(status_code=400, detail=validation_error)
+
+    normalized_language = _validate_language_code(language)
+    cleaned_input = _validate_text_field(
+        input, limits["max_text_chars"], "Additional note", allow_empty=True
+    )
 
     try:
         transcribe_res = await audio_scanner.transcribe_audio_with_groq(
@@ -515,24 +700,31 @@ async def scan_audio(
             transcript, detected_lang, model_name = transcribe_res
             was_preprocessed = False
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.exception("Audio transcription configuration/runtime error")
+        raise HTTPException(
+            status_code=503,
+            detail="Audio transcription service is currently unavailable.",
+        ) from exc
     except Exception as exc:
+        logger.exception("Audio transcription upstream failure")
         raise HTTPException(
             status_code=502,
-            detail=f"Groq Whisper transcription failed: {exc}",
+            detail="Audio transcription service failed. Please try again later.",
         ) from exc
 
     combined_input = transcript
-    if input.strip():
+    if cleaned_input:
         combined_input = (
-            f"{transcript}\n{input.strip()}".strip()
+            f"{transcript}\n{cleaned_input}".strip()
             if transcript
-            else input.strip()
+            else cleaned_input
         )
     if not combined_input:
         combined_input = "Uploaded audio contains no audible speech."
 
-    scan_data = await _run_scan_text_pipeline(combined_input, language)
+    scan_data = await _run_scan_text_pipeline(
+        combined_input, normalized_language, source_kind="audio"
+    )
     response = ScanAudioResponse(
         **scan_data,
         transcript=transcript,
@@ -543,12 +735,15 @@ async def scan_audio(
             "16kHz mono WAV (normalized)" if was_preprocessed else "original"
         ),
     )
-    log_scan_metadata("audio", response.category, response.riskLevel)
-    telemetry_store.record_scan(response)
+    await _record_scan_safely("audio", response)
     return response
 
 
-@app.post("/api/scan-apk", response_model=ScanApkResponse)
+@app.post(
+    "/api/scan-apk",
+    response_model=ScanApkResponse,
+    dependencies=[Depends(build_rate_limit_dependency("scan"))],
+)
 async def scan_apk(
     file: UploadFile = File(...),
     language: str = Form("en"),
@@ -567,106 +762,161 @@ async def scan_apk(
     if validation_error:
         raise HTTPException(status_code=400, detail=validation_error)
 
+    normalized_language = _validate_language_code(language)
+
     try:
         scan_data = await scan_apk_file(
             file_bytes=file_bytes,
             filename=filename,
-            language=language,
+            language=normalized_language,
         )
     except RuntimeError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        logger.warning("APK archive rejected during static analysis: %s", exc)
+        raise HTTPException(
+            status_code=400,
+            detail="Could not analyze the uploaded APK archive. Please ensure it is a valid Android package.",
+        ) from exc
+    except Exception as exc:
+        logger.exception("Unexpected error during APK inspection")
+        raise HTTPException(
+            status_code=500,
+            detail="APK inspection failed unexpectedly. Please try again later.",
+        ) from exc
 
     response = ScanApkResponse(**scan_data)
-    log_scan_metadata("apk", response.category, response.riskLevel)
-    telemetry_store.record_scan(response)
+    await _record_scan_safely("apk", response)
     return response
 
 
 @app.get("/api/stats", response_model=StatsResponse)
 async def get_stats() -> StatsResponse:
-    """Return anonymized SQLite scan statistics formatted for Chart.js dashboards."""
-    return StatsResponse(**get_chartjs_stats())
+    """Return anonymized database scan statistics formatted for Chart.js dashboards."""
+    try:
+        stats = await asyncio.to_thread(get_chartjs_stats)
+        return StatsResponse(**stats)
+    except SQLAlchemyError as exc:
+        logger.error("Failed to fetch Chart.js statistics: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail="Statistics database is temporarily unavailable.",
+        ) from exc
 
 
-@app.post("/api/darkweb-check", response_model=DarkwebCheckResponse)
+@app.post(
+    "/api/darkweb-check",
+    response_model=DarkwebCheckResponse,
+    dependencies=[Depends(build_rate_limit_dependency("darkweb"))],
+)
 async def darkweb_check(payload: DarkwebCheckRequest) -> DarkwebCheckResponse:
     """
     Run real-world breach checks:
       - Email checks query XposedOrNot free API via httpx + Groq summary
       - Password checks use SHA-1 k-Anonymity (only 5-char prefix sent to HIBP)
     """
-    cleaned_email = (payload.email or "").strip().lower()
+    limits = get_input_limits()
+    normalized_language = _validate_language_code(payload.language)
     raw_password = payload.password or ""
-    req_type = payload.check_type
+    if "\x00" in raw_password:
+        raise HTTPException(status_code=400, detail="Password contains invalid characters.")
+    if len(raw_password) > limits["max_password_chars"]:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Password exceeds maximum allowed length of {limits['max_password_chars']} characters.",
+        )
 
-    if req_type == "password" or (not cleaned_email and raw_password):
+    req_type = payload.check_type
+    if req_type == "password" or (not (payload.email or "").strip() and raw_password):
         if not raw_password:
             raise HTTPException(
                 status_code=400, detail="Please enter a password to check."
             )
-        cleaned_email = "" if req_type == "password" else cleaned_email
+        cleaned_email = "" if req_type == "password" else (payload.email or "").strip().lower()
     else:
+        cleaned_email = _validate_text_field(
+            payload.email,
+            limits["max_email_chars"],
+            "Email address",
+            allow_newlines=False,
+        ).lower()
         validation_error = validate_email_address(cleaned_email)
         if validation_error:
             raise HTTPException(status_code=400, detail=validation_error)
+        if req_type == "both" and not raw_password:
+            raise HTTPException(
+                status_code=400, detail="Please enter a password to check."
+            )
 
     try:
         result = await darkweb_checker.analyze_darkweb_exposure(
             email=cleaned_email or None,
             password=raw_password or None,
-            language=payload.language,
+            language=normalized_language,
         )
     except Exception as exc:
+        logger.exception("Dark web breach lookup failed")
         raise HTTPException(
             status_code=502,
-            detail=f"Failed to query real breach check service: {exc}",
+            detail="Breach lookup service is temporarily unavailable. Please try again later.",
         ) from exc
 
     return DarkwebCheckResponse(**result)
 
 
-@app.post("/api/chat", response_model=ChatResponse)
+@app.post(
+    "/api/chat",
+    response_model=ChatResponse,
+    dependencies=[Depends(build_rate_limit_dependency("chat"))],
+)
 async def chat_assistant(payload: ChatRequest) -> ChatResponse:
     """Interactive KavachAI cybersecurity assistant endpoint powered by Groq LLM."""
-    cleaned_message = (payload.message or "").strip()
-    if not cleaned_message:
-        raise HTTPException(status_code=400, detail="Chat message cannot be empty.")
+    limits = get_input_limits()
+    cleaned_message = _validate_text_field(
+        payload.message, limits["max_chat_chars"], "Chat message"
+    )
+    normalized_language = _validate_language_code(payload.language)
+    history = payload.history or []
+    if len(history) > limits["max_chat_history"]:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Conversation history cannot exceed {limits['max_chat_history']} messages.",
+        )
 
-    history_dicts = [
-        {"role": item.role, "content": item.content} for item in (payload.history or [])
-    ]
+    history_dicts = []
+    for item in history:
+        cleaned_turn = _validate_text_field(
+            item.content, limits["max_chat_chars"], "History message"
+        )
+        history_dicts.append({"role": item.role, "content": cleaned_turn})
+
     result = await llm_analyzer.chat_with_assistant(
         message=cleaned_message,
         history=history_dicts,
-        language=payload.language,
+        language=normalized_language,
     )
     return ChatResponse(**result)
 
 
-@app.post("/api/translate", response_model=TranslateResponse)
+@app.post(
+    "/api/translate",
+    response_model=TranslateResponse,
+    dependencies=[Depends(build_rate_limit_dependency("scan"))],
+)
 async def translate_text_endpoint(payload: TranslateRequest) -> TranslateResponse:
     """Translate dynamic scan text or community alerts into the user's selected regional language via Groq."""
-    cleaned = (payload.text or "").strip()
-    if not cleaned:
-        raise HTTPException(status_code=400, detail="Text input cannot be empty.")
+    limits = get_input_limits()
+    cleaned = _validate_text_field(
+        payload.text, limits["max_text_chars"], "Text input"
+    )
+    target_lang = _validate_language_code(payload.target_language)
 
     result = await llm_analyzer.translate_text_with_groq(
         text=cleaned,
-        target_language=payload.target_language,
+        target_language=target_lang,
     )
     return TranslateResponse(**result)
 
 
-_TTS_LANGUAGE_ALIASES = {
-    "en": "en",
-    "english": "en",
-    "hi": "hi",
-    "hindi": "hi",
-    "kn": "kn",
-    "kannada": "kn",
-    "te": "te",
-    "telugu": "te",
-}
+_TTS_LANGUAGE_ALIASES = _SUPPORTED_LANGUAGE_ALIASES
 
 _EDGE_TTS_VOICES = {
     "en": "en-IN-PrabhatNeural",
@@ -704,23 +954,20 @@ def _synthesize_tts_mp3(text: str, lang_code: str) -> io.BytesIO:
     return audio_buffer
 
 
-@app.post("/api/tts")
+@app.post(
+    "/api/tts",
+    dependencies=[Depends(build_rate_limit_dependency("tts"))],
+)
 async def text_to_speech(payload: TtsRequest) -> StreamingResponse:
     """
     Generate an in-memory MP3 voice warning stream (en, hi, kn, te) using natural
     Indian neural voices via edge-tts, with silent gTTS fallback, returned as audio/mpeg.
     """
-    cleaned_text = (payload.text or "").strip()
-    if not cleaned_text:
-        raise HTTPException(status_code=400, detail="Text input cannot be empty.")
-
-    raw_lang = (payload.language or "en").strip().lower()
-    lang_code = _TTS_LANGUAGE_ALIASES.get(raw_lang)
-    if not lang_code:
-        raise HTTPException(
-            status_code=400,
-            detail="Unsupported language. Supported languages: en, hi, kn, te.",
-        )
+    limits = get_input_limits()
+    cleaned_text = _validate_text_field(
+        payload.text, limits["max_tts_chars"], "TTS text"
+    )
+    lang_code = _validate_language_code(payload.language)
 
     audio_buffer = None
     try:
@@ -735,9 +982,10 @@ async def text_to_speech(payload: TtsRequest) -> StreamingResponse:
                 _synthesize_tts_mp3, cleaned_text, lang_code
             )
         except Exception as exc:
+            logger.exception("TTS synthesis failed across edge-tts and gTTS fallback")
             raise HTTPException(
                 status_code=502,
-                detail=f"Text-to-speech generation failed: {exc}",
+                detail="Text-to-speech service is temporarily unavailable. Please try again later.",
             ) from exc
 
     return StreamingResponse(
@@ -753,48 +1001,85 @@ async def text_to_speech(payload: TtsRequest) -> StreamingResponse:
 @app.get("/api/dashboard", response_model=DashboardResponse)
 async def get_dashboard_stats() -> DashboardResponse:
     """Return live dashboard KPIs, category distribution, risk breakdown, and alert ticker."""
-    return telemetry_store.snapshot()
+    try:
+        return await asyncio.to_thread(telemetry_store.snapshot)
+    except SQLAlchemyError as exc:
+        logger.error("Failed to build dashboard telemetry snapshot: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail="Telemetry database is temporarily unavailable.",
+        ) from exc
 
 
-@app.post("/api/sos-alert", response_model=SosAlertResponse)
+@app.post(
+    "/api/sos-alert",
+    response_model=SosAlertResponse,
+    dependencies=[Depends(build_rate_limit_dependency("sos"))],
+)
 async def send_sos_alert(payload: SosAlertRequest) -> SosAlertResponse:
     """
     Send an urgent multilingual Digital Arrest / scam SOS WhatsApp alert via Twilio
     and always return a wa.me fallback URL while logging anonymized SOS telemetry.
     """
+    limits = get_input_limits()
+    cleaned_phone = _validate_text_field(
+        payload.family_phone,
+        limits["max_sos_phone_chars"],
+        "Family phone number",
+        allow_newlines=False,
+    )
+    cleaned_user_name = _validate_text_field(
+        payload.user_name,
+        limits["max_sos_user_name_chars"],
+        "User name",
+        allow_empty=True,
+        allow_newlines=False,
+    )
+    cleaned_scam_type = _validate_text_field(
+        payload.scam_type,
+        limits["max_sos_scam_type_chars"],
+        "Scam type",
+        allow_empty=True,
+        allow_newlines=False,
+    )
+    normalized_language = _validate_language_code(payload.language)
+
     result = await asyncio.to_thread(
         whatsapp_alert.send_twilio_whatsapp_sos,
-        payload.family_phone,
-        payload.user_name,
-        payload.scam_type,
-        payload.language,
+        cleaned_phone,
+        cleaned_user_name or "Your Family Member",
+        cleaned_scam_type or "Suspected Cyber Scam",
+        normalized_language,
     )
 
     if result.get("status") == "invalid_phone":
         raise HTTPException(
             status_code=400,
-            detail=result.get("error")
-            or "Please provide a valid 10-digit Indian phone number or E.164 number.",
+            detail="Please provide a valid 10-digit Indian phone number or E.164 number.",
         )
 
     status_val = "sent" if result.get("sent") else "fallback"
     detail_msg = (
         f"Emergency WhatsApp SOS sent to {result.get('to') or 'trusted contact'}."
         if status_val == "sent"
-        else (
-            result.get("error")
-            or "WhatsApp sandbox delivery unavailable — tap below to send your pre-filled SOS alert directly via WhatsApp."
-        )
+        else "WhatsApp sandbox delivery unavailable — tap below to send your pre-filled SOS alert directly via WhatsApp."
     )
 
-    log_sos_alert(
-        scam_type=payload.scam_type,
-        delivery_status=status_val,
-        language=result.get("language") or payload.language,
-    )
+    try:
+        await asyncio.to_thread(
+            log_sos_alert,
+            scam_type=cleaned_scam_type or "Suspected Cyber Scam",
+            delivery_status=status_val,
+            language=result.get("language") or normalized_language,
+        )
+    except SQLAlchemyError as exc:
+        logger.error("Non-fatal DB error while logging SOS alert telemetry: %s", type(exc).__name__)
+    except Exception as exc:
+        logger.error("Unexpected error while logging SOS alert telemetry: %s", type(exc).__name__)
+
     telemetry_store.record_sos(
-        scam_type=payload.scam_type,
-        language=result.get("language") or payload.language,
+        scam_type=cleaned_scam_type or "Suspected Cyber Scam",
+        language=result.get("language") or normalized_language,
     )
 
     return SosAlertResponse(
@@ -805,69 +1090,22 @@ async def send_sos_alert(payload: SosAlertRequest) -> SosAlertResponse:
     )
 
 
+_AUTH_DISABLED_DETAIL = (
+    "Authentication is disabled in this release: no user database, SMS OTP gateway, "
+    "or verified server session tokens are configured. Use KavachAI tools openly without login."
+)
+
+
 @app.post("/api/auth/request-otp")
 async def request_otp(payload: RequestOtpPayload):
-    digits = re.sub(r"\D", "", payload.phone or "")
-    if len(digits) < 10:
-        raise HTTPException(
-            status_code=400,
-            detail="Please enter a valid 10-digit Indian mobile number.",
-        )
-
-    normalized_phone = f"+91{digits[-10:]}"
-    otp_code = f"{secrets.randbelow(900000) + 100000}"
-    _OTP_STORE[normalized_phone] = otp_code
-
-    return {
-        "ok": True,
-        "message": "OTP dispatched",
-        "expiresIn": 300,
-    }
+    raise HTTPException(status_code=501, detail=_AUTH_DISABLED_DETAIL)
 
 
 @app.post("/api/auth/verify-otp", response_model=AuthResponse)
 async def verify_otp(payload: VerifyOtpPayload) -> AuthResponse:
-    digits = re.sub(r"\D", "", payload.phone or "")
-    otp = (payload.otp or "").strip()
-    if len(digits) < 10 or not re.fullmatch(r"\d{6}", otp):
-        raise HTTPException(status_code=400, detail="Invalid phone number or 6-digit OTP.")
-
-    normalized_phone = f"+91{digits[-10:]}"
-    expected = _OTP_STORE.get(normalized_phone)
-    if otp != "123456" and otp != expected:
-        raise HTTPException(status_code=401, detail="Invalid or expired OTP.")
-
-    _OTP_STORE.pop(normalized_phone, None)
-    return AuthResponse(
-        ok=True,
-        user=AuthUser(
-            name="Verified Citizen",
-            identifier=f"+91 {digits[-10:]}",
-            role="Citizen Shield",
-        ),
-    )
+    raise HTTPException(status_code=501, detail=_AUTH_DISABLED_DETAIL)
 
 
 @app.post("/api/auth/login", response_model=AuthResponse)
 async def login_with_email(payload: EmailLoginPayload) -> AuthResponse:
-    email = (payload.email or "").strip().lower()
-    password = payload.password or ""
-
-    if not re.fullmatch(r"\S+@\S+\.\S+", email) or len(password) < 6:
-        raise HTTPException(status_code=400, detail="Invalid email or password format.")
-
-    if email == "demo@kavach.in" and password != "kavach123":
-        raise HTTPException(status_code=401, detail="Invalid operator credentials.")
-
-    if password.lower() in _REJECTED_TEST_KEYS:
-        raise HTTPException(status_code=401, detail="Invalid operator credentials.")
-
-    name = email.split("@")[0] or "Kavach Member"
-    return AuthResponse(
-        ok=True,
-        user=AuthUser(
-            name=name,
-            identifier=email,
-            role="Citizen Shield",
-        ),
-    )
+    raise HTTPException(status_code=501, detail=_AUTH_DISABLED_DETAIL)

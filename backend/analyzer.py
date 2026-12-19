@@ -16,7 +16,7 @@ UPLOAD_RULES: Dict[str, Dict[str, Any]] = {
         "max_bytes": 5 * 1024 * 1024,
         "max_label": "5 MB",
         "allowed_extensions": (".png", ".jpg", ".jpeg", ".webp"),
-        "allowed_mime_types": ("image/png", "image/jpeg", "image/webp"),
+        "allowed_mime_types": ("image/png", "image/jpeg", "image/jpg", "image/webp", "application/octet-stream"),
     },
     "audio": {
         "max_bytes": 15 * 1024 * 1024,
@@ -27,10 +27,16 @@ UPLOAD_RULES: Dict[str, Dict[str, Any]] = {
             "audio/mp3",
             "audio/wav",
             "audio/x-wav",
+            "audio/wave",
             "audio/mp4",
             "audio/x-m4a",
+            "audio/m4a",
+            "audio/aac",
             "audio/ogg",
+            "application/ogg",
             "audio/webm",
+            "video/webm",
+            "application/octet-stream",
         ),
     },
     "apk": {
@@ -113,18 +119,32 @@ def validate_upload(
     if size > rule["max_bytes"]:
         mb = size / (1024 * 1024)
         return f"File is too large ({mb:.2f} MB). Maximum allowed size is {rule['max_label']}."
+
+    if kind == "apk":
+        from apk_scanner import validate_apk_zip_safety
+
+        zip_err = validate_apk_zip_safety(file_bytes)
+        if zip_err:
+            return zip_err
+
     return None
 
 
 def inspect_apk_bytes(filename: str, file_bytes: bytes) -> str:
     """Safely inspect an APK ZIP archive without executing anything."""
+    from apk_scanner import read_zip_entry_bounded, validate_apk_zip_safety
+
+    safety_err = validate_apk_zip_safety(file_bytes)
+    if safety_err:
+        return f"Filename: {filename}\nRejected unsafe APK archive: {safety_err}"
+
     summary_parts: List[str] = [f"Filename: {filename}", f"Size bytes: {len(file_bytes)}"]
     try:
         with zipfile.ZipFile(io.BytesIO(file_bytes), "r") as zf:
             names = zf.namelist()
             summary_parts.append(f"Archive entries ({len(names)}): {', '.join(names[:25])}")
             if "AndroidManifest.xml" in names:
-                manifest_raw = zf.read("AndroidManifest.xml")
+                manifest_raw = read_zip_entry_bounded(zf, "AndroidManifest.xml")
                 # Binary AXML stores UTF-16LE and ASCII strings for permissions & package names
                 ascii_strings = re.findall(rb"[A-Za-z0-9_.:/-]{5,}", manifest_raw)
                 utf16_strings = re.findall(rb"(?:[A-Za-z0-9_.:/-]\x00){5,}", manifest_raw)
@@ -505,25 +525,42 @@ async def analyze_with_groq(
             if not analysis_text:
                 analysis_text = f"Submission type={submission_type}, filename={filename or 'none'}"
 
-            completion = await client.chat.completions.create(
-                model=text_model,
-                temperature=0.1,
-                max_tokens=500,
-                response_format={"type": "json_object"},
-                messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {
-                        "role": "user",
-                        "content": (
-                            f"Submission type: {submission_type}\n"
-                            f"Output language: {lang_label}\n"
-                            f"Content to analyze:\n{analysis_text}"
-                        ),
-                    },
-                ],
+            candidate_models = list(
+                dict.fromkeys(
+                    [
+                        text_model,
+                        "openai/gpt-oss-120b",
+                        "openai/gpt-oss-20b",
+                    ]
+                )
             )
-            raw_json = json.loads(completion.choices[0].message.content or "{}")
-            return _normalize_response(raw_json), "groq"
+            last_err: Optional[Exception] = None
+            for model_name in candidate_models:
+                try:
+                    completion = await client.chat.completions.create(
+                        model=model_name,
+                        temperature=0.1,
+                        max_tokens=500,
+                        response_format={"type": "json_object"},
+                        messages=[
+                            {"role": "system", "content": SYSTEM_PROMPT},
+                            {
+                                "role": "user",
+                                "content": (
+                                    f"Submission type: {submission_type}\n"
+                                    f"Output language: {lang_label}\n"
+                                    f"Content to analyze:\n{analysis_text}"
+                                ),
+                            },
+                        ],
+                    )
+                    raw_json = json.loads(completion.choices[0].message.content or "{}")
+                    return _normalize_response(raw_json), "groq"
+                except Exception as exc:
+                    last_err = exc
+                    continue
+            if last_err is not None:
+                raise last_err
 
     except Exception:
         return (

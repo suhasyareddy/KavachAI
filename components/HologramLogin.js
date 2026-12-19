@@ -43,7 +43,9 @@ function makeParticles(N) {
 
 export default function HologramLogin({
   brand = "KAVACH",
-  demo = { id: "demo@kavach.in", key: "kavach123" },
+  demo = null,
+  demoOnlyNotice = "",
+  onGuestContinue,
   validate,
   onSuccess,
   onForgot,
@@ -148,12 +150,25 @@ export default function HologramLogin({
     setPhase("verify"); beep(320, 0.25, "sine", 0.05, 2);
     await new Promise((r) => setTimeout(r, 1100));
     let ok = false;
-    try { ok = validate ? await validate(op, key) : !!demo && op.trim().toLowerCase() === demo.id && key === demo.key; } catch { ok = false; }
+    let errMsg = "Sign-in is currently disabled (demo preview only — no verified session auth).";
+    try {
+      if (validate) {
+        const res = await validate(op, key);
+        if (typeof res === "object" && res !== null) {
+          ok = Boolean(res.ok);
+          if (res.error) errMsg = res.error;
+        } else {
+          ok = Boolean(res);
+        }
+      } else {
+        ok = false;
+      }
+    } catch { ok = false; }
     if (ok) {
       setPhase("ok"); S.target = COL.ok; S.g = 0; chimeBell();
       later(() => { S.leave = true; setLeaving(true); }, 1000);
       later(() => onSuccess && onSuccess({ operator: op }), 2000);
-    } else fail(`Access key rejected${demo ? ` (demo: ${demo.id} / ${demo.key})` : ""}`);
+    } else fail(errMsg);
   };
 
   useEffect(() => {
@@ -294,9 +309,14 @@ export default function HologramLogin({
       <form className="hl-card" onSubmit={submit} autoComplete="off" noValidate>
         <div className="hl-stat" aria-live="polite"><span>{status}</span><span>{String(pct).padStart(2, "0")}%</span></div>
         <div className="hl-bar"><b style={{ width: `${pct}%` }} /></div>
-        <small className="hl-gate">IDENTITY GATE</small>
-        <h2>Identify yourself</h2>
-        <p>Step into the projector. Your hologram reads each key you enter.</p>
+        <small className="hl-gate">
+          {demoOnlyNotice ? "DEMO PREVIEW ONLY • AUTH DISABLED" : "IDENTITY GATE"}
+        </small>
+        <h2>{demoOnlyNotice ? "Preview Login Gate" : "Identify yourself"}</h2>
+        <p>
+          {demoOnlyNotice ||
+            "Step into the projector. Your hologram reads each key you enter."}
+        </p>
         <label>OPERATOR ID
           <input value={op} onChange={typed(setOp)} onFocus={() => setFocus("op")} onBlur={() => setFocus(null)} placeholder="you@company.com" type="email" />
         </label>
@@ -309,20 +329,13 @@ export default function HologramLogin({
         <button className={`hl-go ${phase}`} type="submit" disabled={phase === "verify" || phase === "ok"}>
           {phase === "verify" ? <><AppLoader variant="inline" scene="iris" label="Verifying identity" />Verifying</> : phase === "ok" ? "Access granted" : "Authenticate"}
         </button>
-        {demo && (
+        {onGuestContinue && (
           <button
             type="button"
             className="hl-demo hl-demo-btn"
-            onClick={() => {
-              setOp(demo.id);
-              setKey(demo.key);
-              S.fail = 0;
-              S.target = COL.idle;
-              setPhase("idle");
-              setToast("");
-            }}
+            onClick={onGuestContinue}
           >
-            Demo: {demo.id} / {demo.key} (Click to fill)
+            Continue to Scanner Without Login →
           </button>
         )}
         <div className="hl-links">

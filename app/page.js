@@ -24,6 +24,7 @@ import {
   KeyRound,
   Eye,
   EyeOff,
+  X,
 } from "lucide-react";
 import CyberScrollExperience from "@/components/CyberScrollExperience";
 import AppLoader from "@/components/AppLoader";
@@ -42,7 +43,6 @@ import {
 import { SAMPLE_SCAM_INPUTS } from "@/data/mockData";
 
 const EMERGENCY_CATEGORY_TABS = [
-  "digital_arrest",
   "cybercrime_attack",
   "spam_call",
   "bank_otp",
@@ -62,7 +62,6 @@ export default function HomeScannerPage() {
   const [darkwebPassword, setDarkwebPassword] = useState("");
   const [showDarkwebPassword, setShowDarkwebPassword] = useState(false);
   const [categoryInputs, setCategoryInputs] = useState({
-    digital_arrest: "",
     cybercrime_attack: "",
     spam_call: "",
     bank_otp: "",
@@ -75,9 +74,10 @@ export default function HomeScannerPage() {
   const [screenshotPreview, setScreenshotPreview] = useState(null);
   const [isDraggingImage, setIsDraggingImage] = useState(false);
 
-  // Audio upload / simulated mic recording state
+  // Audio upload / real microphone MediaRecorder state
   const [audioFile, setAudioFile] = useState(null);
   const [audioUrl, setAudioUrl] = useState(null);
+  const [isRequestingMic, setIsRequestingMic] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordedReady, setRecordedReady] = useState(false);
@@ -103,11 +103,36 @@ export default function HomeScannerPage() {
   const imageInputRef = useRef(null);
   const audioInputRef = useRef(null);
   const apkInputRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const recordingCancelledRef = useRef(false);
+
+  const stopMicStream = () => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {}
+      });
+      mediaStreamRef.current = null;
+    }
+  };
 
   useEffect(() => {
     const timers = fileTimersRef.current;
     return () => {
       timers.forEach(clearTimeout);
+      recordingCancelledRef.current = true;
+      if (
+        mediaRecorderRef.current &&
+        mediaRecorderRef.current.state !== "inactive"
+      ) {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {}
+      }
+      stopMicStream();
     };
   }, []);
 
@@ -149,6 +174,7 @@ export default function HomeScannerPage() {
       setIsAnalyzing(true);
       scanDarkWebEmail({
         ...lastDarkwebPayloadRef.current,
+        mode,
         language: lang,
       })
         .then((response) => {
@@ -213,11 +239,6 @@ export default function HomeScannerPage() {
     { id: "audio", label: t.scanner.tabs.audio, Icon: Mic },
     { id: "apk", label: t.scanner.tabs.apk, Icon: Smartphone },
     { id: "darkweb", label: t.scanner.tabs.darkweb, Icon: ShieldAlert },
-    {
-      id: "digital_arrest",
-      label: t.scanner.tabs.digital_arrest || "DIGITAL ARREST",
-      Icon: Siren,
-    },
     {
       id: "cybercrime_attack",
       label: t.scanner.tabs.cybercrime_attack || "CYBERCRIME ATTACK",
@@ -313,6 +334,19 @@ export default function HomeScannerPage() {
   };
 
   const clearAudio = () => {
+    recordingCancelledRef.current = true;
+    if (
+      mediaRecorderRef.current &&
+      mediaRecorderRef.current.state !== "inactive"
+    ) {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {}
+    }
+    stopMicStream();
+    setIsRecording(false);
+    setIsRequestingMic(false);
+    audioChunksRef.current = [];
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     setAudioFile(null);
     setAudioUrl(null);
@@ -321,16 +355,169 @@ export default function HomeScannerPage() {
     if (audioInputRef.current) audioInputRef.current.value = "";
   };
 
-  const handleToggleRecording = () => {
+  const pickRecordingMimeOption = () => {
+    if (typeof MediaRecorder === "undefined") return null;
+    const candidates = [
+      { mimeType: "audio/webm;codecs=opus", baseMime: "audio/webm", ext: "webm" },
+      { mimeType: "audio/webm", baseMime: "audio/webm", ext: "webm" },
+      { mimeType: "audio/ogg;codecs=opus", baseMime: "audio/ogg", ext: "ogg" },
+      { mimeType: "audio/ogg", baseMime: "audio/ogg", ext: "ogg" },
+      { mimeType: "audio/mp4", baseMime: "audio/mp4", ext: "m4a" },
+    ];
+    if (typeof MediaRecorder.isTypeSupported !== "function") {
+      return candidates[1];
+    }
+    return candidates.find((c) => MediaRecorder.isTypeSupported(c.mimeType)) || null;
+  };
+
+  const handleCancelRecording = () => {
     setErrorMsg("");
+    clearAudio();
+  };
+
+  const handleToggleRecording = async () => {
+    setErrorMsg("");
+    if (isRequestingMic) return;
+
     if (isRecording) {
-      setIsRecording(false);
-      setRecordedReady(true);
-    } else {
-      clearAudio();
-      setRecordSeconds(0);
-      setRecordedReady(false);
+      recordingCancelledRef.current = false;
+      if (
+        mediaRecorderRef.current &&
+        mediaRecorderRef.current.state !== "inactive"
+      ) {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          stopMicStream();
+          setIsRecording(false);
+          setErrorMsg("Could not finalize microphone recording cleanly. Please try again.");
+        }
+      } else {
+        stopMicStream();
+        setIsRecording(false);
+      }
+      return;
+    }
+
+    if (
+      typeof window === "undefined" ||
+      !navigator?.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setErrorMsg(
+        "Live microphone recording is not supported in this browser. Please upload an MP3, WAV, M4A, OGG, or WebM audio file instead."
+      );
+      return;
+    }
+
+    clearAudio();
+    setIsRequestingMic(true);
+    recordingCancelledRef.current = false;
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+
+      const selectedFormat = pickRecordingMimeOption();
+      const recorder = selectedFormat
+        ? new MediaRecorder(stream, { mimeType: selectedFormat.mimeType })
+        : new MediaRecorder(stream);
+
+      mediaRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        recordingCancelledRef.current = true;
+        stopMicStream();
+        mediaRecorderRef.current = null;
+        setIsRecording(false);
+        setRecordedReady(false);
+        setErrorMsg(
+          "An error occurred while recording microphone audio. Please try again or upload a file."
+        );
+      };
+
+      recorder.onstop = () => {
+        stopMicStream();
+        mediaRecorderRef.current = null;
+        setIsRecording(false);
+
+        const chunks = audioChunksRef.current;
+        audioChunksRef.current = [];
+
+        if (recordingCancelledRef.current) {
+          setRecordedReady(false);
+          setRecordSeconds(0);
+          return;
+        }
+
+        const rawRecorderMime =
+          selectedFormat?.baseMime ||
+          (recorder.mimeType || "audio/webm").split(";")[0].trim().toLowerCase();
+        const ext =
+          selectedFormat?.ext ||
+          (rawRecorderMime.includes("ogg")
+            ? "ogg"
+            : rawRecorderMime.includes("mp4") || rawRecorderMime.includes("m4a")
+            ? "m4a"
+            : rawRecorderMime.includes("wav")
+            ? "wav"
+            : "webm");
+
+        const blob = new Blob(chunks, { type: rawRecorderMime });
+        if (!chunks.length || blob.size <= 0) {
+          setRecordedReady(false);
+          setErrorMsg(
+            "No audio was captured from your microphone. Please check your mic and try again."
+          );
+          return;
+        }
+
+        const recordedFile = new File(
+          [blob],
+          `mic-recording-${Date.now()}.${ext}`,
+          { type: rawRecorderMime }
+        );
+        const check = validateUploadFile(recordedFile, "audio");
+        if (!check.valid) {
+          setRecordedReady(false);
+          setErrorMsg(check.error);
+          return;
+        }
+
+        setAudioFile(recordedFile);
+        setAudioUrl(URL.createObjectURL(recordedFile));
+        setRecordedReady(true);
+      };
+
+      recorder.start(500);
       setIsRecording(true);
+    } catch (err) {
+      stopMicStream();
+      setIsRecording(false);
+      setRecordedReady(false);
+      const errName = err?.name || "";
+      if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+        setErrorMsg(
+          "Microphone permission was denied. Allow mic access in your browser settings or upload an audio file."
+        );
+      } else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {
+        setErrorMsg("No microphone device was detected. Please connect a mic or upload an audio file.");
+      } else if (errName === "NotReadableError" || errName === "TrackStartError") {
+        setErrorMsg("Microphone is currently busy in another application.");
+      } else {
+        setErrorMsg(
+          "Unable to start microphone recording. Please check mic permissions or upload an audio file."
+        );
+      }
+    } finally {
+      setIsRequestingMic(false);
     }
   };
 
@@ -366,7 +553,11 @@ export default function HomeScannerPage() {
       setErrorMsg(t.scanner.validationRequired);
       return;
     }
-    if (activeTab === "audio" && !audioFile && !recordedReady) {
+    if (activeTab === "audio" && isRecording) {
+      setErrorMsg("Please stop or cancel your microphone recording before analyzing.");
+      return;
+    }
+    if (activeTab === "audio" && !audioFile) {
       setErrorMsg(t.scanner.validationRequired);
       return;
     }
@@ -423,6 +614,7 @@ export default function HomeScannerPage() {
       try {
         const response = await scanDarkWebEmail({
           ...dwPayload,
+          mode,
           language: lang,
         });
         if (seq === scanSeqRef.current) {
@@ -474,7 +666,6 @@ export default function HomeScannerPage() {
       senderHeader: activeTab === "bank_otp" ? bankSenderHeader.trim() : "",
       apkInput,
       file: activeFile,
-      recordedAudio: recordedReady,
     };
     lastScanPayloadRef.current = submissionPayload;
 
@@ -742,38 +933,55 @@ export default function HomeScannerPage() {
                       <Mic className="h-7 w-7" />
                     </div>
 
-                    {isRecording ? (
+                    {isRequestingMic ? (
+                      <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">
+                        Requesting microphone permission...
+                      </p>
+                    ) : isRecording ? (
                       <p className="text-sm font-semibold text-red-700 dark:text-red-300">
                         {t.scanner.recordingActive} ({recordSeconds}s)
                       </p>
-                    ) : recordedReady ? (
+                    ) : recordedReady && audioFile ? (
                       <p className="text-sm font-semibold text-emerald-700 dark:text-[#35f2a0]">
                         ✓ {t.scanner.recordedReady} ({recordSeconds}s)
                       </p>
                     ) : (
                       <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                        Test suspicious IVR or courier voice calls safely.
+                        Record real microphone audio or upload a suspicious call clip safely.
                       </p>
                     )}
 
-                    <Button3D
-                      variant={isRecording ? "danger" : "primary"}
-                      size="sm"
-                      className="mt-4"
-                      onClick={handleToggleRecording}
-                    >
-                      {isRecording ? (
-                        <>
-                          <Square className="h-4 w-4 fill-current" />
-                          <span>{t.scanner.stopRecording}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Mic className="h-4 w-4" />
-                          <span>{t.scanner.startRecording}</span>
-                        </>
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                      <Button3D
+                        variant={isRecording ? "danger" : "primary"}
+                        size="sm"
+                        disabled={isRequestingMic}
+                        onClick={handleToggleRecording}
+                      >
+                        {isRecording ? (
+                          <>
+                            <Square className="h-4 w-4 fill-current" />
+                            <span>{t.scanner.stopRecording}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Mic className="h-4 w-4" />
+                            <span>{t.scanner.startRecording}</span>
+                          </>
+                        )}
+                      </Button3D>
+
+                      {isRecording && (
+                        <Button3D
+                          variant="secondary"
+                          size="sm"
+                          onClick={handleCancelRecording}
+                        >
+                          <X className="h-4 w-4" />
+                          <span>{t.scanner.cancelRecording || "Cancel"}</span>
+                        </Button3D>
                       )}
-                    </Button3D>
+                    </div>
                   </div>
                 </div>
 

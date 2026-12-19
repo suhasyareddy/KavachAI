@@ -74,7 +74,7 @@ export default function LiveDashboardPage() {
     {
       label: t.dashboard.kpiTopType,
       value: data.kpis.topScamType,
-      sub: "Bengaluru Metro #1",
+      sub: data.source === "live" ? "From SQLite scan_logs" : "Sample demo category",
       Icon: Flame,
       variant: "danger",
       iconCls:
@@ -99,6 +99,28 @@ export default function LiveDashboardPage() {
     if (riskFilter === "ALL") return true;
     return item.risk === riskFilter;
   });
+
+  const totalRiskCount = data.riskBreakdown.reduce(
+    (sum, item) => sum + (typeof item.count === "number" ? item.count : item.value || 0),
+    0
+  );
+
+  const activeTrend =
+    data.source === "live"
+      ? data.sqliteStats?.dailyTrendChart || null
+      : data.dailyTrendChart || MOCK_DASHBOARD_DATA.dailyTrendChart;
+  const trendLabels = Array.isArray(activeTrend?.labels) ? activeTrend.labels : [];
+  const trendHighData = activeTrend?.datasets?.[0]?.data || [];
+  const trendCautionData = activeTrend?.datasets?.[1]?.data || [];
+  const trendSafeData = activeTrend?.datasets?.[2]?.data || [];
+  const dailyTotals = trendLabels.map(
+    (_, idx) =>
+      Number(trendHighData[idx] || 0) +
+      Number(trendCautionData[idx] || 0) +
+      Number(trendSafeData[idx] || 0)
+  );
+  const totalTrendScans = dailyTotals.reduce((a, b) => a + b, 0);
+  const maxDailyTotal = Math.max(...dailyTotals, 1);
 
   const barColors = [
     "bg-red-600 dark:bg-[#f87171]",
@@ -130,16 +152,6 @@ export default function LiveDashboardPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-emerald-800 dark:border-emerald-400/40 dark:bg-emerald-500/15 dark:text-[#35f2a0] mb-2">
-            <Radio className="h-3.5 w-3.5 animate-pulse" />
-            <span>
-              {data.source === "live"
-                ? t.result.sourceLive
-                : data.source === "fallback"
-                ? t.result.sourceFallback
-                : t.result.sourceDemo}
-            </span>
-          </div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             {t.dashboard.title}
           </h1>
@@ -210,24 +222,33 @@ export default function LiveDashboardPage() {
           </h2>
 
           <div className="space-y-5">
-            {data.categories.map((cat, idx) => (
-              <div key={idx} className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-sm font-medium text-slate-900 dark:text-slate-100">
-                  <span>{cat.name}</span>
-                  <span className="tabular-nums text-slate-600 dark:text-slate-400">
-                    {cat.count.toLocaleString("en-IN")} ({cat.percent}%)
-                  </span>
-                </div>
-                <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-100 border border-slate-200 dark:bg-slate-800 dark:border-slate-700">
-                  <div
-                    className={`h-full rounded-full ${
-                      barColors[idx % barColors.length]
-                    } transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]`}
-                    style={{ width: `${cat.percent}%` }}
-                  />
-                </div>
+            {data.categories.length === 0 ? (
+              <div
+                data-testid="dashboard-empty-categories"
+                className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-400"
+              >
+                No scam scans logged in the database yet. Run a scan to see live category breakdowns.
               </div>
-            ))}
+            ) : (
+              data.categories.map((cat, idx) => (
+                <div key={idx} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-sm font-medium text-slate-900 dark:text-slate-100">
+                    <span>{cat.name}</span>
+                    <span className="tabular-nums text-slate-600 dark:text-slate-400">
+                      {cat.count.toLocaleString("en-IN")} ({cat.percent}%)
+                    </span>
+                  </div>
+                  <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-100 border border-slate-200 dark:bg-slate-800 dark:border-slate-700">
+                    <div
+                      className={`h-full rounded-full ${
+                        barColors[idx % barColors.length]
+                      } transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]`}
+                      style={{ width: `${cat.percent}%` }}
+                    />
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </Card3D>
 
@@ -247,39 +268,54 @@ export default function LiveDashboardPage() {
                   stroke="rgba(148,163,184,0.22)"
                   strokeWidth="18"
                 />
-                {data.riskBreakdown.map((slice, idx) => {
-                  const style = slicePalette[idx % slicePalette.length];
-                  const dashLength = (slice.value / 100) * circumference;
-                  const dashOffset = -(cumulativePercent / 100) * circumference;
-                  cumulativePercent += slice.value;
-                  return (
-                    <circle
-                      key={idx}
-                      cx="70"
-                      cy="70"
-                      r={radius}
-                      fill="none"
-                      stroke={style.stroke}
-                      strokeWidth="18"
-                      strokeDasharray={`${dashLength} ${circumference}`}
-                      strokeDashoffset={dashOffset}
-                      style={{
-                        filter: `drop-shadow(0 0 6px ${style.stroke})`,
-                        transition: "stroke-dasharray 0.9s cubic-bezier(0.22,1,0.36,1)",
-                      }}
-                    />
-                  );
-                })}
+                {totalRiskCount > 0 &&
+                  data.riskBreakdown.map((slice, idx) => {
+                    const style = slicePalette[idx % slicePalette.length];
+                    const dashLength = (slice.value / 100) * circumference;
+                    const dashOffset = -(cumulativePercent / 100) * circumference;
+                    cumulativePercent += slice.value;
+                    return (
+                      <circle
+                        key={idx}
+                        cx="70"
+                        cy="70"
+                        r={radius}
+                        fill="none"
+                        stroke={style.stroke}
+                        strokeWidth="18"
+                        strokeDasharray={`${dashLength} ${circumference}`}
+                        strokeDashoffset={dashOffset}
+                        style={{
+                          filter: `drop-shadow(0 0 6px ${style.stroke})`,
+                          transition: "stroke-dasharray 0.9s cubic-bezier(0.22,1,0.36,1)",
+                        }}
+                      />
+                    );
+                  })}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-2xl font-bold text-slate-900 dark:text-slate-100">100%</span>
+                <span className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+                  {data.source === "live" ? data.kpis.totalScans : "100%"}
+                </span>
                 <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">
-                  Verified
+                  {data.source === "live"
+                    ? totalRiskCount === 0
+                      ? "No Scans Yet"
+                      : "Live DB"
+                    : "Demo"}
                 </span>
               </div>
             </div>
 
             <div className="flex-1 w-full space-y-2.5">
+              {totalRiskCount === 0 && (
+                <div
+                  data-testid="dashboard-empty-risk"
+                  className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-400"
+                >
+                  No risk scans logged in the database yet. Run a scan to see live severity shares.
+                </div>
+              )}
               {data.riskBreakdown.map((item, idx) => {
                 const style = slicePalette[idx % slicePalette.length];
                 const localizedLabel =
@@ -306,7 +342,7 @@ export default function LiveDashboardPage() {
                     <span
                       className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${style.badgeCls}`}
                     >
-                      {item.value}%
+                      {typeof item.count === "number" ? `${item.count.toLocaleString("en-IN")} (${item.value}%)` : `${item.value}%`}
                     </span>
                   </div>
                 );
@@ -330,25 +366,137 @@ export default function LiveDashboardPage() {
                 </h2>
               </div>
               <span className="rounded-full border border-emerald-300 bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900 dark:border-emerald-400/45 dark:bg-emerald-500/15 dark:text-emerald-200">
-                {t.dashboardExtra?.topChannel || "Top Channel"}: {data.sqliteStats.summary?.topScanType || "text"}
+                {(data.sqliteStats.summary?.totalScans ?? 0) === 0
+                  ? "No scans logged yet"
+                  : `${t.dashboardExtra?.topChannel || "Top Channel"}: ${data.sqliteStats.summary?.topScanType || "text"}`}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              {(data.sqliteStats.scanTypeChart?.labels || []).map((label, idx) => (
-                <div
-                  key={label}
-                  className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-center dark:border-slate-700 dark:bg-slate-950/75"
-                >
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                    {label}
-                  </p>
-                  <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                    {data.sqliteStats.scanTypeChart?.datasets?.[0]?.data?.[idx] ?? 0}
-                  </p>
-                </div>
-              ))}
+            {(data.sqliteStats.summary?.totalScans ?? 0) === 0 ? (
+              <div
+                data-testid="dashboard-empty-channels"
+                className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-400"
+              >
+                No channel scan counts recorded yet. Text, URL, image, audio, call, and APK scan counts will update here automatically.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                {(data.sqliteStats.scanTypeChart?.labels || []).map((label, idx) => (
+                  <div
+                    key={label}
+                    className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-center dark:border-slate-700 dark:bg-slate-950/75"
+                  >
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                      {label}
+                    </p>
+                    <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                      {data.sqliteStats.scanTypeChart?.datasets?.[0]?.data?.[idx] ?? 0}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card3D>
+        </section>
+      )}
+
+      {/* 7-Day Daily Trend Chart */}
+      {trendLabels.length > 0 && (
+        <section>
+          <Card3D className="p-6 sm:p-7 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-700">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700 dark:text-[#35f2a0]">
+                  {data.source === "live"
+                    ? "7-Day Database Trend (/api/stats)"
+                    : "7-Day Illustrative Trend (Demo Simulation)"}
+                </p>
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
+                  7-Day Scan Activity Trend
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-xs font-medium">
+                {data.source !== "live" && (
+                  <span className="rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-900 dark:border-amber-400/50 dark:bg-amber-500/20 dark:text-amber-200">
+                    Demo Simulation
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
+                  <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+                  {t.dashboard.highRiskLabel}
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                  {t.dashboard.suspiciousLabel}
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                  {t.dashboard.safeLabel}
+                </span>
+              </div>
             </div>
+
+            {totalTrendScans === 0 ? (
+              <div
+                data-testid="dashboard-empty-trend"
+                className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-400"
+              >
+                No scans logged over the last 7 UTC days yet. Run a scan in Live API mode to plot daily trend bars.
+              </div>
+            ) : (
+              <div
+                data-testid="dashboard-7day-trend-chart"
+                className="grid grid-cols-7 gap-2 sm:gap-4 items-end pt-4"
+              >
+                {trendLabels.map((dayLabel, idx) => {
+                  const high = Number(trendHighData[idx] || 0);
+                  const caution = Number(trendCautionData[idx] || 0);
+                  const safe = Number(trendSafeData[idx] || 0);
+                  const total = high + caution + safe;
+                  const shortDate =
+                    typeof dayLabel === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dayLabel)
+                      ? dayLabel.slice(5)
+                      : dayLabel;
+
+                  return (
+                    <div key={dayLabel} className="flex flex-col items-center gap-2">
+                      <span className="text-[11px] font-semibold tabular-nums text-slate-700 dark:text-slate-300">
+                        {total}
+                      </span>
+                      <div
+                        className="flex h-36 w-full max-w-[44px] flex-col justify-end overflow-hidden rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-950/80"
+                        title={`${dayLabel}: ${high} High Risk, ${caution} Caution, ${safe} Safe`}
+                      >
+                        <div className="flex w-full flex-col justify-end h-full gap-0.5">
+                          {high > 0 && (
+                            <div
+                              className="w-full rounded-sm bg-red-500 transition-all duration-700"
+                              style={{ height: `${Math.max(4, Math.round((high / maxDailyTotal) * 100))}%` }}
+                            />
+                          )}
+                          {caution > 0 && (
+                            <div
+                              className="w-full rounded-sm bg-amber-500 transition-all duration-700"
+                              style={{ height: `${Math.max(4, Math.round((caution / maxDailyTotal) * 100))}%` }}
+                            />
+                          )}
+                          {safe > 0 && (
+                            <div
+                              className="w-full rounded-sm bg-emerald-500 transition-all duration-700"
+                              style={{ height: `${Math.max(4, Math.round((safe / maxDailyTotal) * 100))}%` }}
+                            />
+                          )}
+                        </div>
+                      </div>
+                      <span className="text-[10px] sm:text-xs font-medium text-slate-600 dark:text-slate-400 tabular-nums">
+                        {shortDate}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </Card3D>
         </section>
       )}
@@ -390,8 +538,17 @@ export default function LiveDashboardPage() {
           </div>
 
           <div className="space-y-3">
-            {filteredTicker.map((alert) => {
+            {filteredTicker.length === 0 ? (
+              <div
+                data-testid="dashboard-empty-ticker"
+                className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-400"
+              >
+                No alerts logged in the database for this filter yet.
+              </div>
+            ) : (
+            filteredTicker.map((alert) => {
               const isHigh = alert.risk === "HIGH_RISK";
+              const isSafe = alert.risk === "SAFE";
               return (
                 <div
                   key={alert.id}
@@ -403,10 +560,12 @@ export default function LiveDashboardPage() {
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
                           isHigh
                             ? "bg-red-100 text-red-900 border-red-300 dark:bg-red-500/20 dark:text-red-200 dark:border-red-400/55"
+                            : isSafe
+                            ? "bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/55"
                             : "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/55"
                         }`}
                       >
-                        {isHigh ? t.result.highRisk : t.result.caution}
+                        {isHigh ? t.result.highRisk : isSafe ? t.result.safe : t.result.caution}
                       </span>
                       <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                         {alert.type}
@@ -430,7 +589,8 @@ export default function LiveDashboardPage() {
                   </div>
                 </div>
               );
-            })}
+            })
+            )}
           </div>
         </Card3D>
       </section>

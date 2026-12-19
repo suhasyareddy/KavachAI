@@ -187,13 +187,15 @@ export const MOCK_SCAN_RESULTS = {
 };
 
 export const MOCK_DASHBOARD_DATA = {
+  isDemoData: true,
+  dataSource: "demo",
   kpis: {
     totalScans: "1,48,920",
     scamsBlocked: "52,340",
     topScamType: "Digital Arrest",
-    topLanguage: "English / Kannada",
-    weeklyGrowth: "+18.4% vs last week",
-    savedEstimate: "₹4.2 Cr+ protected",
+    topLanguage: "EN / KN / HI / TE",
+    weeklyGrowth: "Sample demo baseline (illustrative)",
+    savedEstimate: "Demo simulation only",
   },
   categories: [
     { name: "Digital Arrest (Fake CBI / Police)", count: 18420, percent: 88, color: "bg-red-500" },
@@ -248,6 +250,14 @@ export const MOCK_DASHBOARD_DATA = {
       summary: "IVR claiming FedEx parcel to Thailand seized; asked caller to press 9 for officer.",
     },
   ],
+  dailyTrendChart: {
+    labels: ["Day 1", "Day 2", "Day 3", "Day 4", "Day 5", "Day 6", "Day 7"],
+    datasets: [
+      { label: "High Risk", data: [14, 19, 16, 24, 21, 28, 25] },
+      { label: "Caution", data: [10, 12, 9, 15, 13, 16, 14] },
+      { label: "Safe", data: [22, 24, 21, 26, 25, 29, 27] },
+    ],
+  },
 };
 
 export const QUIZ_SCENARIOS = [

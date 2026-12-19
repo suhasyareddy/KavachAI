@@ -209,28 +209,25 @@ const GhostHaunt = forwardRef(function GhostHaunt(props, ref) {
       cx: 0, cy: 0, scale: 300, vw: 0, vh: 0, dpr: 1, hover: false, lastFont: '',
     };
 
-    /* ---------- glyph sprite cache (fast drawing of thousands of letters) ---------- */
+    /* ---------- glyph sprite cache (fast drawing of letters) ---------- */
     const sprites = new Map();
-    const getSprite = (ch, px, r, g, b, shadow) => {
-      const qr = (r | 0) >> 4, qg = (g | 0) >> 4, qb = (b | 0) >> 4;
-      const key = ch + px + '.' + qr + '.' + qg + '.' + qb + '.' + (shadow ? 1 : 0);
+    const getSprite = (ch, px, r, g, b) => {
+      const qpx = Math.max(6, Math.round(px / 2) * 2);
+      const qr = (r | 0) >> 5, qg = (g | 0) >> 5, qb = (b | 0) >> 5;
+      const key = ch + qpx + '.' + qr + '.' + qg + '.' + qb;
       let sp = sprites.get(key);
       if (sp) return sp;
-      if (sprites.size > 8000) sprites.clear();
+      if (sprites.size > 1500) sprites.clear();
       const d = S.dpr;
-      const pad = shadow ? 8 : 4;
-      const cw = Math.ceil(px * d) + pad, chh = Math.ceil(px * 1.4 * d) + pad;
+      const pad = 2;
+      const cw = Math.ceil(qpx * d) + pad, chh = Math.ceil(qpx * 1.35 * d) + pad;
       const c = document.createElement('canvas');
       c.width = cw; c.height = chh;
       const cc = c.getContext('2d');
-      cc.font = `700 ${px * d}px ${GHOST_FONT}`;
+      cc.font = `700 ${qpx * d}px ${GHOST_FONT}`;
       cc.textAlign = 'center';
       cc.textBaseline = 'middle';
-      if (shadow) {
-        cc.shadowColor = shadow;
-        cc.shadowBlur = Math.max(2, px * d * 0.45);
-      }
-      cc.fillStyle = `rgb(${Math.min(255, qr * 16 + 15)},${Math.min(255, qg * 16 + 15)},${Math.min(255, qb * 16 + 15)})`;
+      cc.fillStyle = `rgb(${Math.min(255, qr * 32 + 31)},${Math.min(255, qg * 32 + 31)},${Math.min(255, qb * 32 + 31)})`;
       cc.fillText(ch, cw / 2, chh / 2);
       sp = { c, w: cw / d, h: chh / d };
       sprites.set(key, sp);
@@ -240,11 +237,11 @@ const GhostHaunt = forwardRef(function GhostHaunt(props, ref) {
     /* ---------- canvas sizing ---------- */
     const resize = () => {
       sprites.clear();
-      S.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      S.dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       S.vw = window.innerWidth;
       S.vh = window.innerHeight;
-      canvas.width = S.vw * S.dpr;
-      canvas.height = S.vh * S.dpr;
+      canvas.width = Math.round(S.vw * S.dpr);
+      canvas.height = Math.round(S.vh * S.dpr);
       ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
       if (S.mode !== 'idle') remeasure();
     };
@@ -284,7 +281,7 @@ const GhostHaunt = forwardRef(function GhostHaunt(props, ref) {
         });
       });
 
-      const N = cfg.current.particles || (vw < 700 ? 8000 : 18000);
+      const N = cfg.current.particles || (vw < 700 ? 750 : 1400);
       if (S.ptsN !== N) { S.pts = buildGhost(N); S.ptsN = N; }
       S.pts.forEach((p) => { p.vis = 1; });
 
@@ -511,7 +508,7 @@ const GhostHaunt = forwardRef(function GhostHaunt(props, ref) {
       const g = S.g, pts = S.pts, n = Math.min(pts.length, S.parts.length);
       const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
       const D = 3.6;
-      const basePx = isBottomRight ? clamp(scale * 0.048, 7.5, 12.5) : clamp(scale * 0.028, 6, 10);
+      const basePx = isBottomRight ? clamp(scale * 0.068, 9.5, 15.5) : clamp(scale * 0.042, 8, 13);
       const Lx = -0.65, Ly = 0.45, Lz = 0.62;
       const Ll = Math.hypot(Lx, Ly, Lz);
       for (let i = 0; i < n; i++) {
@@ -644,10 +641,10 @@ const GhostHaunt = forwardRef(function GhostHaunt(props, ref) {
           if (!p.launched) continue;
           if ((p.z < 0) !== (pass === 0)) continue;
           const a = p.alpha;
-          if (a < 0.02) continue;
+          if (a < 0.04) continue;
           const m = p.mix;
-          if (m > 0.85) {
-            const sp = getSprite(p.ch, Math.round(g.px[i]), g.r[i], g.g[i], g.b[i], c.spriteShadow);
+          if (m > 0.85 || p.dust) {
+            const sp = getSprite(p.ch, g.px[i], g.r[i], g.g[i], g.b[i]);
             ctx.globalAlpha = a;
             ctx.drawImage(sp.c, p.x - sp.w / 2, p.y - sp.h / 2, sp.w, sp.h);
             continue;

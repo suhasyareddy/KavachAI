@@ -10,6 +10,12 @@ from groq import AsyncGroq, NotFoundError
 
 
 SCAN_APK_MAX_BYTES = 50 * 1024 * 1024  # 50 MB
+SCAN_APK_MAX_FILES = 15000
+SCAN_APK_MAX_SINGLE_FILE_BYTES = 64 * 1024 * 1024  # 64 MB per archive entry
+SCAN_APK_MAX_TOTAL_UNCOMPRESSED_BYTES = 250 * 1024 * 1024  # 250 MB total unpacked
+SCAN_APK_MAX_COMPRESSION_RATIO = 50.0
+SCAN_APK_RATIO_MIN_BYTES = 64 * 1024  # Enforce ratio check on compressed entries >= 64 KB
+SCAN_APK_MANIFEST_MAX_BYTES = 16 * 1024 * 1024  # Bounded read cap for manifest inspection
 SCAN_APK_ALLOWED_MIME_TYPES = (
     "application/vnd.android.package-archive",
     "application/octet-stream",
@@ -130,12 +136,106 @@ SUSPICIOUS_APK_NAME_KEYWORDS = (
 )
 
 
+def _is_unsafe_zip_path(entry_name: str) -> bool:
+    normalized = (entry_name or "").replace("\\", "/")
+    if normalized.startswith("/"):
+        return True
+    parts = [part for part in normalized.split("/") if part]
+    return ".." in parts
+
+
+def read_zip_entry_bounded(
+    zf: zipfile.ZipFile,
+    entry_name: str,
+    max_bytes: int = SCAN_APK_MANIFEST_MAX_BYTES,
+) -> bytes:
+    """Stream-read a ZIP entry with a hard byte ceiling to defeat spoofed header sizes."""
+    total_read = 0
+    chunks: List[bytes] = []
+    with zf.open(entry_name, "r") as stream:
+        while True:
+            chunk = stream.read(65536)
+            if not chunk:
+                break
+            total_read += len(chunk)
+            if total_read > max_bytes:
+                raise RuntimeError(
+                    f"APK entry '{entry_name}' exceeded safe decompressed read limit ({max_bytes // (1024 * 1024)} MB)."
+                )
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def validate_apk_zip_safety(file_bytes: bytes) -> Optional[str]:
+    """
+    Inspect ZIP central directory metadata without unpacking to reject ZIP
+    decompression bombs, excessive entry counts, oversized files, path traversal,
+    and malformed archives before invoking Androguard.
+    """
+    try:
+        with zipfile.ZipFile(io.BytesIO(file_bytes), "r") as zf:
+            infos = zf.infolist()
+            if not infos:
+                return "The uploaded APK archive contains no files."
+
+            if len(infos) > SCAN_APK_MAX_FILES:
+                return (
+                    f"APK archive contains too many files ({len(infos):,}). "
+                    f"Maximum allowed is {SCAN_APK_MAX_FILES:,} entries."
+                )
+
+            total_uncompressed = 0
+            for info in infos:
+                if _is_unsafe_zip_path(info.filename):
+                    return "APK archive contains unsafe path traversal entries and was rejected."
+
+                if info.file_size < 0 or info.compress_size < 0:
+                    return "APK archive contains invalid entry size metadata."
+
+                if info.file_size > SCAN_APK_MAX_SINGLE_FILE_BYTES:
+                    mb = info.file_size / (1024 * 1024)
+                    return (
+                        f"APK entry '{info.filename[:64]}' is too large uncompressed "
+                        f"({mb:.1f} MB). Maximum allowed single file size is 64 MB."
+                    )
+
+                total_uncompressed += info.file_size
+                if total_uncompressed > SCAN_APK_MAX_TOTAL_UNCOMPRESSED_BYTES:
+                    mb = total_uncompressed / (1024 * 1024)
+                    return (
+                        f"APK total uncompressed size ({mb:.1f} MB) exceeds the safe 250 MB limit "
+                        "(potential ZIP decompression bomb)."
+                    )
+
+                if info.compress_type != zipfile.ZIP_STORED and info.file_size > 0:
+                    if info.compress_size <= 0:
+                        return "APK archive contains invalid compressed stream metadata (potential ZIP bomb)."
+                    if info.file_size >= SCAN_APK_RATIO_MIN_BYTES:
+                        ratio = info.file_size / info.compress_size
+                        if ratio > SCAN_APK_MAX_COMPRESSION_RATIO:
+                            return (
+                                f"APK entry '{info.filename[:64]}' has a suspicious compression ratio "
+                                f"({ratio:.1f}:1, max safe ratio is {int(SCAN_APK_MAX_COMPRESSION_RATIO)}:1)."
+                            )
+
+            # Guard against spoofed central-directory sizes on AndroidManifest.xml
+            names = set(zf.namelist())
+            if "AndroidManifest.xml" in names:
+                read_zip_entry_bounded(zf, "AndroidManifest.xml", max_bytes=SCAN_APK_MANIFEST_MAX_BYTES)
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, ValueError, OSError) as exc:
+        if isinstance(exc, RuntimeError) and "decompressed read limit" in str(exc):
+            return str(exc)
+        return "Uploaded APK archive is corrupted, malformed, or unsafe to decompress."
+
+    return None
+
+
 def validate_scan_apk(
     filename: Optional[str],
     content_type: Optional[str],
     file_bytes: bytes,
 ) -> Optional[str]:
-    """Validate uploaded .apk filename, MIME type, size, and ZIP structure."""
+    """Validate uploaded .apk filename, MIME type, size, and ZIP decompression safety."""
     lower_name = (filename or "").lower()
     if not lower_name.endswith(".apk"):
         return "Invalid file type. Only .apk files are allowed."
@@ -154,6 +254,10 @@ def validate_scan_apk(
 
     if not zipfile.is_zipfile(io.BytesIO(file_bytes)):
         return "Uploaded file is not a valid APK/ZIP archive."
+
+    zip_safety_error = validate_apk_zip_safety(file_bytes)
+    if zip_safety_error:
+        return zip_safety_error
 
     return None
 
@@ -186,8 +290,12 @@ def _extract_manifest_from_plain_xml(xml_bytes: bytes) -> Tuple[Optional[str], O
 def inspect_apk_safely(file_bytes: bytes) -> Dict[str, Any]:
     """
     Safely inspect AndroidManifest.xml inside an APK without executing any code.
-    Uses androguard (primary) to extract package name, app name, and permissions.
+    Enforces ZIP decompression-bomb checks first, then uses androguard (primary).
     """
+    safety_error = validate_apk_zip_safety(file_bytes)
+    if safety_error:
+        raise RuntimeError(safety_error)
+
     from androguard.core.apk import APK
     from loguru import logger
 
@@ -232,7 +340,9 @@ def inspect_apk_safely(file_bytes: bytes) -> Dict[str, Any]:
         if not package_name and not permissions:
             with zipfile.ZipFile(io.BytesIO(file_bytes), "r") as zf:
                 if "AndroidManifest.xml" in zf.namelist():
-                    manifest_raw = zf.read("AndroidManifest.xml")
+                    manifest_raw = read_zip_entry_bounded(
+                        zf, "AndroidManifest.xml", max_bytes=SCAN_APK_MANIFEST_MAX_BYTES
+                    )
                     if manifest_raw.lstrip().startswith(b"<"):
                         package_name, app_name, permissions = _extract_manifest_from_plain_xml(
                             manifest_raw
@@ -244,7 +354,9 @@ def inspect_apk_safely(file_bytes: bytes) -> Dict[str, Any]:
             with zipfile.ZipFile(io.BytesIO(file_bytes), "r") as zf:
                 if "AndroidManifest.xml" not in zf.namelist():
                     raise RuntimeError("Missing AndroidManifest.xml inside APK archive.")
-                manifest_raw = zf.read("AndroidManifest.xml")
+                manifest_raw = read_zip_entry_bounded(
+                    zf, "AndroidManifest.xml", max_bytes=SCAN_APK_MANIFEST_MAX_BYTES
+                )
 
             if manifest_raw.lstrip().startswith(b"<"):
                 package_name, app_name, permissions = _extract_manifest_from_plain_xml(

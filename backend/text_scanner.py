@@ -124,17 +124,18 @@ def infer_category_hint(
 # --- Layer 1: Psychological Bucket Regexes ---
 BUCKET_PATTERNS: Dict[str, List[re.Pattern[str]]] = {
     "Urgency": [
-        re.compile(r"\bwithin\s+\d+\s*(?:hour|hr|hrs|minute|min|mins|day|days)s?\b", re.I),
+        re.compile(r"\bwithin\s+\d+\s*(?:second|sec|secs|hour|hr|hrs|minute|min|mins|day|days)s?\b", re.I),
         re.compile(r"\bimmediately\b", re.I),
-        re.compile(r"\bright\s+now\b", re.I),
+        re.compile(r"\bright\s+(?:now|away)\b", re.I),
         re.compile(r"\btonight\b", re.I),
         re.compile(r"\burgent(?:ly)?\b", re.I),
-        re.compile(r"\blast\s+warning\b", re.I),
+        re.compile(r"\blast\s+(?:warning|chance)\b", re.I),
         re.compile(r"\bfinal\s+notice\b", re.I),
         re.compile(r"\bexpir(?:e|es|ing)\s+(?:today|tonight|soon|in\s+\d+)\b", re.I),
-        re.compile(r"\bbefore\s+midnight\b", re.I),
+        re.compile(r"\bbefore\s+(?:midnight|it['’]?s\s+too\s+late|it\s+is\s+too\s+late)\b", re.I),
         re.compile(r"\b(?:today|at)\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)\b", re.I),
-        re.compile(r"\bact\s+now\b", re.I),
+        re.compile(r"\b(?:act|pay|transfer|send)\s+now\b", re.I),
+        re.compile(r"\bor\s+else\b", re.I),
     ],
     "Fear/Authority": [
         re.compile(r"\bcbi\b", re.I),
@@ -154,22 +155,46 @@ BUCKET_PATTERNS: Dict[str, List[re.Pattern[str]]] = {
         re.compile(r"\barrest(?:ed)?\b", re.I),
         re.compile(r"\blegal\s+action\b", re.I),
         re.compile(r"\be-?challan\b", re.I),
-        re.compile(r"\b(?:account|sim|card)\s+(?:will\s+be\s+)?(?:blocked|suspended|deactivated|frozen)\b", re.I),
+        re.compile(r"\b(?:account|sim|card|number)\s+(?:will\s+be\s+)?(?:blocked|suspended|deactivated|frozen)\b", re.I),
+        re.compile(r"\b(?:fir|criminal\s+case|money\s+laundering|supreme\s+court|high\s+court|court\s+order)\b", re.I),
+        re.compile(r"\b(?:illegal\s+parcel|drugs?\s+(?:found|seized|parcel)|go\s+to\s+(?:jail|prison))\b", re.I),
+        re.compile(r"\b(?:blackmail(?:ing|ed)?|extort(?:ion|ing)?|ransom)\b", re.I),
+        re.compile(r"\b(?:kidnap(?:ped|ping)?|abduct(?:ed|ion)?)\b", re.I),
+        re.compile(r"\b(?:kill|murder|hurt|harm|shoot|stab|attack|destroy|ruin)\s+(?:you|your\s+(?:family|life|son|daughter|wife|husband|parents|career))\b", re.I),
+        re.compile(r"\b(?:going\s+to|gonna|will|i['’]?ll|we['’]?ll)\s+(?:kill|hurt|harm|shoot|attack|destroy|ruin|expose)\s+(?:you|your)\b", re.I),
+        re.compile(r"\bleak\s+(?:your\s+)?(?:private\s+)?(?:photos?|videos?|pictures?|data|chats?)\b", re.I),
+        re.compile(r"\b(?:come\s+to\s+your\s+(?:house|home)|know\s+where\s+you\s+live|family\s+is\s+in\s+danger)\b", re.I),
+        re.compile(r"\b(?:face\s+(?:severe\s+)?consequences|you\s+will\s+regret|threaten(?:ing|ed)?)\b", re.I),
+        re.compile(r"\bhack(?:ed|ing)?\s+(?:your\s+)?(?:phone|account|bank|device|camera)\b", re.I),
     ],
     "Secrecy": [
-        re.compile(r"\bdon['’]?t\s+tell\s+anyone\b", re.I),
-        re.compile(r"\bdo\s+not\s+tell\s+anyone\b", re.I),
-        re.compile(r"\bdon['’]?t\s+inform(?:\s+anyone|\s+family)?\b", re.I),
-        re.compile(r"\bdo\s+not\s+inform(?:\s+anyone|\s+family)?\b", re.I),
-        re.compile(r"\bkeep\s+(?:this\s+)?(?:confidential|secret|private)\b", re.I),
+        re.compile(r"\bdon['’]?t\s+tell\s+(?:anyone|your\s+(?:family|parents|friends)|the\s+police|police)\b", re.I),
+        re.compile(r"\bdo\s+not\s+tell\s+(?:anyone|your\s+(?:family|parents|friends)|the\s+police|police)\b", re.I),
+        re.compile(r"\bdon['’]?t\s+(?:inform|call)(?:\s+anyone|\s+family|\s+the\s+police|\s+police)?\b", re.I),
+        re.compile(r"\bdo\s+not\s+(?:inform|call)(?:\s+anyone|\s+family|\s+the\s+police|\s+police)?\b", re.I),
+        re.compile(r"\bkeep\s+(?:this\s+)?(?:confidential|secret|private|quiet)\b", re.I),
         re.compile(r"\bstay\s*on\s+(?:the\s+)?video\s+call\b", re.I),
         re.compile(r"\bstay\s*on\s+(?:the\s+)?call\b", re.I),
         re.compile(r"\bdo\s+not\s+(?:disconnect|hang\s+up|leave\s+the\s+call)\b", re.I),
         re.compile(r"\bdon['’]?t\s+(?:disconnect|hang\s+up|leave\s+the\s+call)\b", re.I),
         re.compile(r"\bdon['’]?t\s+share\s+with\s+(?:family|anyone)\b", re.I),
         re.compile(r"\balone\s+in\s+(?:a\s+|the\s+)?room\b", re.I),
+        re.compile(r"\bnobody\s+should\s+know\b", re.I),
     ],
 }
+
+# Severe direct threats (violence, kidnapping, blackmail, sextortion, coercive OTP/money theft)
+# that must trigger HIGH_RISK immediately even as a single spoken sentence without URLs.
+DIRECT_THREAT_PATTERNS: List[re.Pattern[str]] = [
+    re.compile(r"\b(?:kill|murder|hurt|harm|shoot|stab|attack)\s+(?:you|your\s+(?:family|son|daughter|wife|husband|parents|child|kids?))\b", re.I),
+    re.compile(r"\b(?:going\s+to|gonna|will|i['’]?ll|we['’]?ll)\s+(?:kill|hurt|harm|shoot|kidnap|destroy|ruin)\s+(?:you|your)\b", re.I),
+    re.compile(r"\b(?:kidnap(?:ped|ping)?|abduct(?:ed|ion)?|ransom|blackmail(?:ing|ed)?|extort(?:ion|ing)?)\b", re.I),
+    re.compile(r"\b(?:know\s+where\s+you\s+live|come\s+to\s+your\s+(?:house|home)|family\s+is\s+in\s+danger)\b", re.I),
+    re.compile(r"\bleak\s+(?:your\s+)?(?:private\s+)?(?:photos?|videos?|pictures?|data|chats?)\b", re.I),
+    re.compile(r"\b(?:bomb|explosive)\s+(?:threat|planted|at\s+your)\b", re.I),
+    re.compile(r"\b(?:share|tell|give|send|read)\s+(?:me\s+)?(?:your\s+|the\s+)?(?:otp|upi\s*pin|cvv|atm\s*pin)\b", re.I),
+    re.compile(r"\b(?:pay|transfer|send)\s+(?:me\s+)?(?:the\s+)?(?:money|amount|cash|rs\.?|₹|rupees|\d[\d,]*)\s+(?:or\s+(?:i|we|else)|otherwise|for\s+(?:bail|verification|release))\b", re.I),
+]
 
 # --- Layer 1: Suspicious URL Patterns ---
 URL_REGEX = re.compile(r"https?://[^\s<>\"')]+", re.I)
@@ -357,9 +382,22 @@ def _score_buckets_and_urls(
                         found.append(phrase)
         bucket_matches[bucket_name] = found
 
+    direct_threats: List[str] = []
+    seen_threats = set()
+    for candidate in texts_to_check:
+        for pattern in DIRECT_THREAT_PATTERNS:
+            for m in pattern.finditer(candidate):
+                phrase = m.group(0).strip()
+                key = phrase.lower()
+                if phrase and key not in seen_threats:
+                    seen_threats.add(key)
+                    direct_threats.append(phrase)
+                    if key not in {x.lower() for x in bucket_matches["Fear/Authority"]}:
+                        bucket_matches["Fear/Authority"].append(phrase)
+
     triggered_buckets = [name for name, items in bucket_matches.items() if items]
     bucket_count = len(triggered_buckets)
-    rule_high_risk = bucket_count >= 2
+    rule_high_risk = bucket_count >= 2 or bool(direct_threats)
 
     rule_score = 0
     if bucket_count >= 3:
@@ -368,6 +406,9 @@ def _score_buckets_and_urls(
         rule_score += 68
     elif bucket_count == 1:
         rule_score += 32
+
+    if direct_threats:
+        rule_score = max(rule_score, min(96, 84 + 4 * (len(direct_threats) - 1)))
 
     if leetspeak_detected and bucket_count >= 1:
         rule_score += 10
@@ -855,8 +896,9 @@ async def explain_with_groq(
     ml: Dict[str, Any],
     language: str = "en",
     category_hint: Optional[str] = None,
+    source_kind: str = "text",
 ) -> Tuple[Dict[str, Any], bool, str]:
-    """Stage 3: Call Groq LLM for 2-sentence explanation, safety advice, and exact risky words."""
+    """Stage 3: Call Groq LLM for independent semantic threat scoring, 2-sentence explanation, safety advice, and exact risky words."""
     configured_model = os.getenv("GROQ_TEXT_MODEL", "llama-3.3-70b-versatile").strip() or "llama-3.3-70b-versatile"
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key or api_key == "your_groq_api_key_here":
@@ -891,21 +933,37 @@ async def explain_with_groq(
         if normalized_hint and normalized_hint in CATEGORY_FOCUS_GUIDANCE
         else ""
     )
+    source_note = (
+        "Input type: SPOKEN VOICE / AUDIO TRANSCRIPT (may be conversational, noisy, or multilingual/code-switched).\n"
+        if source_kind == "audio"
+        else f"Input type: {source_kind.upper()} submission.\n"
+    )
 
     prompt = (
         f"Target output language: {lang_label}\n"
+        f"{source_note}"
         f"{focus_line}"
-        f"Computed riskLevel: {risk_level} (score: {score}/100)\n"
-        f"Stage 1 ML score: {ml['mlScore']}% (scam probability: {ml['scamProbability']:.2%}, "
+        f"Preliminary heuristic/ML riskLevel: {risk_level} (score: {score}/100)\n"
+        f"Stage 1 SMS-trained ML score: {ml['mlScore']}% (scam probability: {ml['scamProbability']:.2%}, "
         f"top weighted scam words: {ml.get('topScamWords', [])})\n"
         f"Stage 2 triggered psychological buckets: {rules['triggeredBuckets']}\n"
         f"Stage 2 URL redirect chains & destination inspections: {url_summary_for_ai or rules['suspiciousUrls']}\n"
         f"Detected red flags: {red_flags}\n\n"
-        f"Original message:\n{text}\n\n"
+        f"Original message/transcript:\n{text}\n\n"
+        "IMPORTANT SCORING INSTRUCTIONS:\n"
+        "- Stage 1 ML is trained primarily on English SMS spam and often UNDER-SCORES spoken threats, physical/violence threats, "
+        "blackmail, extortion, kidnapping/ransom, harassment, digital arrest phone scripts, OTP/UPI coercion, and Hindi/Kannada/Telugu/Hinglish transcripts.\n"
+        "- Independently evaluate the TRUE semantic danger of the message/transcript and set aiRiskScore (integer 0-100):\n"
+        "  * 78-100 (HIGH_RISK): Any direct or implied threat of violence/harm/kidnapping/stalking, blackmail/extortion/sextortion/ransom, "
+        "fake Police/CBI/ED/Customs/Court/Digital Arrest coercion, OTP/UPI PIN/bank theft, or coercive demand for money or personal info.\n"
+        "  * 40-69 (CAUTION): Suspicious unsolicited pressure, mild intimidation, unverified links/offers, or questionable requests.\n"
+        "  * 0-30 (SAFE): Clearly benign everyday conversation with no threat, coercion, harassment, or scam intent.\n"
+        "- Base category, explanation, redFlags, and recommendedActions on YOUR true assessment (do not blindly repeat a low Stage 1 score if the text is a threat or scam).\n\n"
         "Return ONLY valid JSON with these exact keys (write ALL user-facing text strictly in the requested Target output language script):\n"
         "{\n"
+        '  "aiRiskScore": <integer 0-100>,\n'
         '  "category": "<3-7 word category title strictly in target language>",\n'
-        '  "explanation": "<EXACTLY 2 clear sentences in plain language strictly in the target language explaining both psychological manipulation and technical risk signals; if a shortener/redirect was found, explicitly state where it leads>",\n'
+        '  "explanation": "<EXACTLY 2 clear sentences in plain language strictly in the target language explaining both psychological manipulation/threat and technical risk signals; if a shortener/redirect was found, explicitly state where it leads>",\n'
         '  "recommendedActions": ["<safety step 1 strictly in target language>", "<safety step 2 strictly in target language>"],\n'
         '  "redFlags": ["<concise translated red flag strictly in target language matching detected red flags>"],\n'
         '  "riskyWords": ["<exact substring from original message>", "..."]\n'
@@ -954,8 +1012,9 @@ async def finalize_scan_text_report(
     language: str = "en",
     extra_security_flags: Optional[List[str]] = None,
     category_hint: Optional[str] = None,
+    source_kind: str = "text",
 ) -> Dict[str, Any]:
-    """Combine Stage 1 (ML) + Stage 2 (Heuristics/URLs) and run Stage 3 (Groq Explanation)."""
+    """Combine Stage 1 (ML) + Stage 2 (Heuristics/URLs) and Stage 3 (Groq semantic scoring & explanation)."""
     cleaned_text = (text or "").strip()
     lang = (language or "en").strip().lower()
     if lang not in LANGUAGE_NAMES:
@@ -965,8 +1024,8 @@ async def finalize_scan_text_report(
     ml_score = ml["mlScore"]
 
     if rules["ruleHighRisk"]:
-        # 2+ psychological buckets triggered -> flag HIGH_RISK
-        combined_score = max(78, round(0.6 * rule_score + 0.4 * ml_score))
+        # 2+ psychological buckets or direct severe threat triggered -> flag HIGH_RISK
+        combined_score = max(78, rule_score, round(0.6 * rule_score + 0.4 * ml_score))
         risk_level = "HIGH_RISK"
     elif rules["suspiciousUrls"] and (
         ml_score >= 55
@@ -996,7 +1055,7 @@ async def finalize_scan_text_report(
     security_flags = collect_security_flags(rules, extra_flags=extra_security_flags)
     rule_risky_words = _collect_rule_risky_words(rules)
 
-    # Stage 3: Groq AI plain-language warning, safety advice & exact risky word highlights
+    # Stage 3: Groq AI independent semantic threat assessment, plain-language warning & risky words
     ai_output, used_groq, used_model = await explain_with_groq(
         text=cleaned_text,
         risk_level=risk_level,
@@ -1006,7 +1065,37 @@ async def finalize_scan_text_report(
         ml=ml,
         language=lang,
         category_hint=category_hint,
+        source_kind=source_kind,
     )
+
+    # Allow Groq's semantic score to elevate under-scored threats (especially voice/audio
+    # transcripts, verbal/physical threats, extortion, and multilingual speech where SMS ML under-scores),
+    # while never downgrading deterministic rule/URL HIGH_RISK detections.
+    if used_groq and ai_output.get("aiRiskScore") is not None:
+        try:
+            ai_risk_score = max(0, min(100, int(round(float(ai_output["aiRiskScore"])))))
+        except (TypeError, ValueError):
+            ai_risk_score = None
+        if ai_risk_score is not None:
+            if ai_risk_score >= 70:
+                combined_score = max(combined_score, ai_risk_score)
+                risk_level = "HIGH_RISK"
+            elif ai_risk_score >= 38 and combined_score < ai_risk_score:
+                elevated = (
+                    ai_risk_score
+                    if source_kind == "audio"
+                    else round(0.75 * ai_risk_score + 0.25 * combined_score)
+                )
+                combined_score = max(combined_score, min(100, elevated))
+                risk_level = (
+                    "HIGH_RISK"
+                    if combined_score >= 70
+                    else "CAUTION"
+                    if combined_score >= 38
+                    else "SAFE"
+                )
+            if risk_level != "SAFE" and not red_flags:
+                red_flags.append(f"AI Semantic Threat Assessment: {ai_risk_score}% risk")
 
     # Merge exact risky words from rules, ML top scam tokens, and Groq (verified in input text)
     merged_risky: List[str] = []

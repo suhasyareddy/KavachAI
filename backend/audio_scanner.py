@@ -8,7 +8,7 @@ import numpy as np
 from groq import AsyncGroq
 
 
-SCAN_AUDIO_ALLOWED_EXTENSIONS = (".mp3", ".wav", ".ogg", ".m4a")
+SCAN_AUDIO_ALLOWED_EXTENSIONS = (".mp3", ".wav", ".m4a", ".ogg", ".webm")
 SCAN_AUDIO_ALLOWED_MIME_TYPES = (
     "audio/mpeg",
     "audio/mp3",
@@ -21,9 +21,11 @@ SCAN_AUDIO_ALLOWED_MIME_TYPES = (
     "audio/x-m4a",
     "audio/m4a",
     "audio/aac",
+    "audio/webm",
+    "video/webm",
     "application/octet-stream",
 )
-SCAN_AUDIO_MAX_BYTES = 25 * 1024 * 1024  # 25 MB (Groq Whisper limit)
+SCAN_AUDIO_MAX_BYTES = 15 * 1024 * 1024  # 15 MB (matches frontend UPLOAD_RULES)
 
 
 def validate_scan_audio(
@@ -31,17 +33,17 @@ def validate_scan_audio(
     content_type: Optional[str],
     file_bytes: bytes,
 ) -> Optional[str]:
-    """Validate uploaded audio format (.mp3, .wav, .ogg, .m4a) and size."""
+    """Validate uploaded audio format (.mp3, .wav, .m4a, .ogg, .webm) and size (max 15 MB)."""
     lower_name = (filename or "").lower()
     if not any(lower_name.endswith(ext) for ext in SCAN_AUDIO_ALLOWED_EXTENSIONS):
-        return "Invalid audio type. Allowed formats: .mp3, .wav, .ogg, .m4a"
+        return "Invalid audio type. Allowed formats: .mp3, .wav, .m4a, .ogg, .webm"
 
     if content_type:
         mime = content_type.split(";")[0].strip().lower()
         if mime and mime not in SCAN_AUDIO_ALLOWED_MIME_TYPES:
             return (
                 f"Invalid audio MIME type '{mime}'. "
-                "Allowed formats: .mp3, .wav, .ogg, .m4a"
+                "Allowed formats: .mp3, .wav, .m4a, .ogg, .webm"
             )
 
     if len(file_bytes) <= 0:
@@ -49,7 +51,7 @@ def validate_scan_audio(
 
     if len(file_bytes) > SCAN_AUDIO_MAX_BYTES:
         mb = len(file_bytes) / (1024 * 1024)
-        return f"Audio file is too large ({mb:.2f} MB). Maximum allowed size is 25 MB."
+        return f"Audio file is too large ({mb:.2f} MB). Maximum allowed size is 15 MB."
 
     return None
 
@@ -59,7 +61,7 @@ def preprocess_audio_to_16khz_mono_wav(
     filename: str = "audio.mp3",
 ) -> Tuple[bytes, bool]:
     """
-    Decode audio (.mp3, .wav, .ogg, .m4a) using PyAV, resample to 16kHz mono PCM,
+    Decode audio (.mp3, .wav, .m4a, .ogg, .webm) using PyAV, resample to 16kHz mono PCM,
     normalize audio volume levels without clipping, and encode as WAV bytes.
     Returns (wav_bytes, was_preprocessed).
     """
@@ -139,6 +141,7 @@ async def transcribe_audio_with_groq(
             file=(upload_name, processed_bytes),
             model=model_name,
             response_format="verbose_json",
+            temperature=0.0,
         )
 
     if isinstance(transcription, str):

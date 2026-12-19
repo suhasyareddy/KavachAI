@@ -250,14 +250,6 @@ export default function AboutAndGuidePage() {
               <span>{ab.ctaScanner}</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
-
-            <Link
-              href="/sos"
-              className="inline-flex items-center gap-2 rounded-full bg-red-600 px-6 py-3 text-sm font-semibold uppercase tracking-wider text-white border border-red-700 hover:bg-red-700 dark:bg-red-600/30 dark:text-red-100 dark:border-red-400/70 dark:hover:bg-red-600/45 transition-all"
-            >
-              <ShieldAlert className="h-4 w-4" />
-              <span>{ab.ctaSos}</span>
-            </Link>
           </div>
         </Card3D>
       </section>

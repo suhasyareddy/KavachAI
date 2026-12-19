@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ScanSearch,
-  ShieldAlert,
   BarChart3,
   GraduationCap,
   BookOpen,
@@ -16,26 +15,22 @@ import {
   Moon,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
-import { useAppMode } from "@/context/AppModeContext";
 import { useTheme } from "@/context/ThemeContext";
 
 export default function Navbar() {
   const pathname = usePathname();
   const { lang, setLang, t, languages } = useLanguage();
-  const { mode, setMode, backendStatus } = useAppMode();
   const { theme, toggleTheme, mounted } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems = [
     { href: "/", label: t.nav.scanner, icon: ScanSearch },
-    { href: "/sos", label: t.nav.sos, icon: ShieldAlert },
     { href: "/dashboard", label: t.nav.dashboard, icon: BarChart3 },
     { href: "/learn", label: t.nav.learn, icon: GraduationCap },
     { href: "/about", label: t.nav.about, icon: BookOpen },
     { href: "/login", label: t.nav.login, icon: LogIn },
   ];
 
-  const isOnline = mode === "live" && backendStatus === "online";
   const isDark = !mounted || theme === "dark";
 
   return (
@@ -65,32 +60,6 @@ export default function Navbar() {
               <span className="text-sm sm:text-base font-semibold tracking-[0.18em] uppercase text-slate-900 dark:text-slate-100">
                 {t.brand.name}
               </span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setMode(mode === "live" ? "demo" : "live");
-                }}
-                title="Toggle Demo / Live FastAPI mode"
-                className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-widest border transition-all duration-300 ${
-                  isOnline
-                    ? "bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/50"
-                    : mode === "live"
-                    ? "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-400/45"
-                    : "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800/80 dark:text-slate-200 dark:border-slate-700"
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    isOnline
-                      ? "bg-emerald-600 dark:bg-[#35f2a0]"
-                      : mode === "live"
-                      ? "bg-amber-500"
-                      : "bg-slate-500 dark:bg-slate-400"
-                  }`}
-                />
-                {mode === "live" ? t.nav.liveMode : t.nav.demoMode}
-              </button>
             </div>
           </div>
         </Link>
@@ -154,18 +123,6 @@ export default function Navbar() {
           >
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
-
-          <Link
-            href="/sos"
-            onClick={() => {
-              if (typeof window !== "undefined") {
-                window.dispatchEvent(new Event("kavach:sos-trigger"));
-              }
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold tracking-wider uppercase text-white border border-red-700 animate-sos-pulse hover:bg-red-700 dark:bg-red-600/30 dark:text-red-100 dark:border-red-400/75 dark:hover:bg-red-600/50 transition-all duration-300 whitespace-nowrap"
-          >
-            <span>{t.nav.sosButton}</span>
-          </Link>
 
           <button
             type="button"
@@ -236,14 +193,6 @@ export default function Navbar() {
                 >
                   {isDark ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5" />}
                   <span>{isDark ? "Light" : "Dark"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setMode(mode === "live" ? "demo" : "live")}
-                  className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                >
-                  {mode === "live" ? t.nav.liveMode : t.nav.demoMode}
                 </button>
               </div>
             </div>

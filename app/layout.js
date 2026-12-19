@@ -10,9 +10,9 @@ import CyberBackdrop from "@/components/CyberBackdrop";
 import CyberChatbot from "@/components/CyberChatbot";
 
 export const metadata = {
-  title: "KavachAI — Online Scam Scanner & Digital Arrest SOS",
+  title: "KavachAI — Online Scam Scanner & Cyber Safety Hub",
   description:
-    "AI-powered scam scanner, Digital Arrest SOS wizard, community threat dashboard, and cyber awareness hub for Bengaluru & India.",
+    "AI-powered scam scanner, community threat dashboard, and cyber awareness hub for Bengaluru & India.",
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem('kavach_theme');var t=(s==='light'||s==='dark')?s:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');var r=document.documentElement;if(t==='dark'){r.classList.add('dark');}else{r.classList.remove('dark');}r.style.colorScheme=t;}catch(e){}})();`;
