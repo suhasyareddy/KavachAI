@@ -155,15 +155,15 @@ export default function SosFamilyAlertAction({
         data-testid={buttonTestId}
         className={
           buttonClassName ||
-          "inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 py-2.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-emerald-300/70 shadow-[0_0_24px_rgba(16,185,129,0.35)] hover:bg-emerald-500 disabled:opacity-60 transition-all duration-300"
+          "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 py-2.5 text-center leading-tight text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-emerald-300/70 shadow-[0_0_24px_rgba(16,185,129,0.35)] hover:bg-emerald-500 disabled:opacity-60 transition-all duration-300"
         }
       >
         {isSending ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
         ) : (
-          <MessageCircle className="h-4 w-4" />
+          <MessageCircle className="h-4 w-4 shrink-0" />
         )}
-        <span>
+        <span className="leading-tight">
           {finalLabel}
           {!isSending ? targetSuffix : ""}
         </span>
@@ -209,15 +209,15 @@ export default function SosFamilyAlertAction({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-emerald-700 transition-colors"
+              className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-center leading-tight text-xs font-semibold uppercase tracking-wider text-white hover:bg-emerald-700 transition-colors"
             >
-              <MessageCircle className="h-3.5 w-3.5" />
+              <MessageCircle className="h-3.5 w-3.5 shrink-0" />
               <span>Save & Alert Family Now</span>
             </button>
             <button
               type="button"
               onClick={() => setShowQuickSetup(false)}
-              className="rounded-full border border-slate-300 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="inline-flex min-h-[36px] items-center justify-center rounded-full border border-slate-300 px-3.5 py-2 text-center leading-none text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               Cancel
             </button>
@@ -251,10 +251,10 @@ export default function SosFamilyAlertAction({
             target="_blank"
             rel="noopener noreferrer"
             data-testid="sos-fallback-link"
-            className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-emerald-500 transition-colors"
+            className="inline-flex min-h-[30px] items-center justify-center gap-1 rounded-full bg-emerald-600 px-3 py-1 text-center leading-tight text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-emerald-500 transition-colors"
           >
             <span>{t.sos.openFallbackBtn || "Open WhatsApp Fallback Link"}</span>
-            <ExternalLink className="h-3 w-3" />
+            <ExternalLink className="h-3 w-3 shrink-0" />
           </a>
         </div>
       )}

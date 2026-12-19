@@ -18,7 +18,6 @@ import {
   Lock,
   ShieldAlert,
   Siren,
-  Bug,
   PhoneOff,
   CreditCard,
   KeyRound,
@@ -32,6 +31,7 @@ import Card3D from "@/components/ui/Card3D";
 import Button3D from "@/components/ui/Button3D";
 import ScanResultCard from "@/components/scanner/ScanResultCard";
 import DarkWebResultCard from "@/components/scanner/DarkWebResultCard";
+import GovReportModal from "@/components/GovReportModal";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAppMode } from "@/context/AppModeContext";
 import {
@@ -44,7 +44,6 @@ import { SAMPLE_SCAM_INPUTS } from "@/data/mockData";
 
 const EMERGENCY_CATEGORY_TABS = [
   "digital_arrest",
-  "cybercrime_attack",
   "spam_call",
   "bank_otp",
 ];
@@ -55,7 +54,7 @@ export default function HomeScannerPage() {
 
   const scannerRef = useRef(null);
 
-  const [activeTab, setActiveTab] = useState("text"); // text | screenshot | audio | apk | darkweb | digital_arrest | cybercrime_attack | spam_call | bank_otp
+  const [activeTab, setActiveTab] = useState("text"); // text | screenshot | audio | apk | darkweb | digital_arrest | spam_call | bank_otp
   const [textInput, setTextInput] = useState("");
   const [apkInput, setApkInput] = useState("");
   const [darkwebMode, setDarkwebMode] = useState("email"); // email | password
@@ -64,7 +63,6 @@ export default function HomeScannerPage() {
   const [showDarkwebPassword, setShowDarkwebPassword] = useState(false);
   const [categoryInputs, setCategoryInputs] = useState({
     digital_arrest: "",
-    cybercrime_attack: "",
     spam_call: "",
     bank_otp: "",
   });
@@ -253,11 +251,6 @@ export default function HomeScannerPage() {
       id: "digital_arrest",
       label: t.scanner.tabs.digital_arrest || "DIGITAL ARREST",
       Icon: Siren,
-    },
-    {
-      id: "cybercrime_attack",
-      label: t.scanner.tabs.cybercrime_attack || "CYBERCRIME ATTACK",
-      Icon: Bug,
     },
     {
       id: "spam_call",
@@ -749,19 +742,19 @@ export default function HomeScannerPage() {
 
           <a
             href="tel:1930"
-            className="inline-flex items-center gap-2 self-start rounded-full border border-red-300 bg-red-50 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-red-800 hover:bg-red-100 dark:border-red-400/50 dark:bg-red-600/20 dark:text-red-200 dark:hover:bg-red-600/35 transition-all duration-300"
+            className="inline-flex min-h-[38px] items-center justify-center gap-2 self-start rounded-full border border-red-300 bg-red-50 px-4 py-2 text-center leading-tight text-xs font-semibold uppercase tracking-wider text-red-800 hover:bg-red-100 dark:border-red-400/50 dark:bg-red-600/20 dark:text-red-200 dark:hover:bg-red-600/35 transition-all duration-300"
           >
-            <PhoneCall className="h-4 w-4" />
+            <PhoneCall className="h-4 w-4 shrink-0" />
             <span>{t.hero.helplineNote}</span>
           </a>
         </div>
 
-        {/* 9-Tab Tactile Switcher Card */}
+        {/* 7-Tab Tactile Switcher Card */}
         <Card3D className="p-5 sm:p-8">
           <div
             role="tablist"
             aria-label="Scam scan input methods"
-            className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3"
+            className="flex flex-wrap items-stretch justify-center gap-2.5"
           >
             {tabs.map((tab) => {
               const Icon = tab.Icon;
@@ -773,14 +766,14 @@ export default function HomeScannerPage() {
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => handleTabChange(tab.id)}
-                  className={`flex items-center justify-center gap-2 rounded-full border px-4 py-3 text-xs sm:text-sm font-semibold tracking-wider uppercase transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`inline-flex min-h-[46px] w-full sm:w-[calc(50%-0.35rem)] lg:w-[calc(25%-0.5rem)] items-center justify-center gap-2 rounded-full border px-4 py-2.5 text-center leading-tight text-xs sm:text-sm font-semibold tracking-wider uppercase transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     isActive
                       ? "bg-emerald-600 text-white border-emerald-700 shadow-sm -translate-y-0.5 dark:bg-emerald-500/20 dark:text-[#35f2a0] dark:border-[#35f2a0] dark:shadow-[0_0_22px_rgba(53,242,160,0.3)]"
                       : "bg-slate-50 text-slate-800 border-slate-200 hover:border-emerald-600 hover:text-slate-950 dark:bg-slate-950/75 dark:text-slate-300 dark:border-slate-700 dark:hover:border-emerald-400/60 dark:hover:text-white"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{tab.label}</span>
+                  <span className="leading-tight">{tab.label}</span>
                 </button>
               );
             })}
@@ -796,7 +789,7 @@ export default function HomeScannerPage() {
                     size="sm"
                     onClick={handlePasteClipboard}
                   >
-                    <ClipboardPaste className="h-4 w-4 text-[#35f2a0]" />
+                    <ClipboardPaste className="h-4 w-4 shrink-0 text-[#35f2a0]" />
                     <span>{t.scanner.pasteClipboard}</span>
                   </Button3D>
 
@@ -808,7 +801,7 @@ export default function HomeScannerPage() {
                       setTextInput(SAMPLE_SCAM_INPUTS.text);
                     }}
                   >
-                    <Sparkles className="h-4 w-4 text-[#a6f04a]" />
+                    <Sparkles className="h-4 w-4 shrink-0 text-[#a6f04a]" />
                     <span>{t.scanner.sampleLoad}</span>
                   </Button3D>
                 </div>
@@ -869,7 +862,7 @@ export default function HomeScannerPage() {
                     className="mt-4"
                     onClick={() => imageInputRef.current?.click()}
                   >
-                    <ImageIcon className="h-4 w-4 text-[#35f2a0]" />
+                    <ImageIcon className="h-4 w-4 shrink-0 text-[#35f2a0]" />
                     <span>{t.scanner.chooseImage}</span>
                   </Button3D>
                 </div>
@@ -896,7 +889,7 @@ export default function HomeScannerPage() {
                       size="sm"
                       onClick={clearScreenshot}
                     >
-                      <Trash2 className="h-4 w-4 text-red-400" />
+                      <Trash2 className="h-4 w-4 shrink-0 text-red-400" />
                       <span>{t.scanner.removeFile}</span>
                     </Button3D>
                   </div>
@@ -932,7 +925,7 @@ export default function HomeScannerPage() {
                       className="mt-4"
                       onClick={() => audioInputRef.current?.click()}
                     >
-                      <Upload className="h-4 w-4 text-emerald-600 dark:text-[#35f2a0]" />
+                      <Upload className="h-4 w-4 shrink-0 text-emerald-600 dark:text-[#35f2a0]" />
                       <span>{t.scanner.chooseAudio}</span>
                     </Button3D>
                   </div>
@@ -975,12 +968,12 @@ export default function HomeScannerPage() {
                       >
                         {isRecording ? (
                           <>
-                            <Square className="h-4 w-4 fill-current" />
+                            <Square className="h-4 w-4 shrink-0 fill-current" />
                             <span>{t.scanner.stopRecording}</span>
                           </>
                         ) : (
                           <>
-                            <Mic className="h-4 w-4" />
+                            <Mic className="h-4 w-4 shrink-0" />
                             <span>{t.scanner.startRecording}</span>
                           </>
                         )}
@@ -992,7 +985,7 @@ export default function HomeScannerPage() {
                           size="sm"
                           onClick={handleCancelRecording}
                         >
-                          <X className="h-4 w-4" />
+                          <X className="h-4 w-4 shrink-0" />
                           <span>{t.scanner.cancelRecording || "Cancel"}</span>
                         </Button3D>
                       )}
@@ -1009,7 +1002,7 @@ export default function HomeScannerPage() {
                       <audio controls src={audioUrl} className="mt-2 w-full h-9" />
                     </div>
                     <Button3D variant="ghost" size="sm" onClick={clearAudio}>
-                      <Trash2 className="h-4 w-4 text-red-400" />
+                      <Trash2 className="h-4 w-4 shrink-0 text-red-400" />
                       <span>{t.scanner.removeFile}</span>
                     </Button3D>
                   </div>
@@ -1035,7 +1028,7 @@ export default function HomeScannerPage() {
                       setApkInput(SAMPLE_SCAM_INPUTS.apk);
                     }}
                   >
-                    <Sparkles className="h-4 w-4 text-emerald-600 dark:text-[#a6f04a]" />
+                    <Sparkles className="h-4 w-4 shrink-0 text-emerald-600 dark:text-[#a6f04a]" />
                     <span>{t.scanner.sampleLoad}</span>
                   </Button3D>
                 </div>
@@ -1078,12 +1071,12 @@ export default function HomeScannerPage() {
                       size="sm"
                       onClick={() => apkInputRef.current?.click()}
                     >
-                      <Smartphone className="h-4 w-4 text-[#35f2a0]" />
+                      <Smartphone className="h-4 w-4 shrink-0 text-[#35f2a0]" />
                       <span>{t.scanner.chooseApk}</span>
                     </Button3D>
                     {apkFile && (
                       <Button3D variant="ghost" size="sm" onClick={clearApkFile}>
-                        <Trash2 className="h-4 w-4 text-red-400" />
+                        <Trash2 className="h-4 w-4 shrink-0 text-red-400" />
                       </Button3D>
                     )}
                   </div>
@@ -1124,6 +1117,26 @@ export default function HomeScannerPage() {
 
               return (
                 <div key={`tab-${activeTab}`} className="space-y-4 animate-kv-enter">
+                  {activeTab === "digital_arrest" && (
+                    <div className="flex flex-col gap-3 rounded-2xl border border-red-300 bg-red-50/90 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-red-500/45 dark:bg-red-950/45">
+                      <div className="flex items-start gap-2.5">
+                        <Siren className="mt-0.5 h-5 w-5 shrink-0 text-red-600 dark:text-red-400" />
+                        <div className="space-y-0.5">
+                          <p className="text-xs sm:text-sm font-bold text-red-900 dark:text-red-100">
+                            Report a Digital Arrest Scam to Official Government Portals
+                          </p>
+                          <p className="text-xs text-red-800/90 dark:text-red-200/85">
+                            Access verified .gov.in / .org.in cybercrime portals and 24/7 helplines (1930 &amp; 112).
+                          </p>
+                        </div>
+                      </div>
+                      <GovReportModal
+                        buttonLabel="Report"
+                        className="w-full shrink-0 sm:w-auto"
+                      />
+                    </div>
+                  )}
+
                   <div className="space-y-1">
                     <label
                       htmlFor={`emergency-input-${activeTab}`}
@@ -1144,7 +1157,7 @@ export default function HomeScannerPage() {
                       size="sm"
                       onClick={handlePasteClipboard}
                     >
-                      <ClipboardPaste className="h-4 w-4 text-[#35f2a0]" />
+                      <ClipboardPaste className="h-4 w-4 shrink-0 text-[#35f2a0]" />
                       <span>{t.scanner.pasteClipboard}</span>
                     </Button3D>
 
@@ -1156,7 +1169,7 @@ export default function HomeScannerPage() {
                           data-testid="sample-btn-bank-genuine"
                           onClick={loadGenuineBankSample}
                         >
-                          <ShieldCheck className="h-4 w-4 text-[#35f2a0]" />
+                          <ShieldCheck className="h-4 w-4 shrink-0 text-[#35f2a0]" />
                           <span>
                             {catMeta.genuineSampleBtn || "Try Real Bank DLT Sample"}
                           </span>
@@ -1168,7 +1181,7 @@ export default function HomeScannerPage() {
                         data-testid={`sample-btn-${activeTab}`}
                         onClick={loadCategorySample}
                       >
-                        <Sparkles className="h-4 w-4 text-emerald-600 dark:text-[#a6f04a]" />
+                        <Sparkles className="h-4 w-4 shrink-0 text-emerald-600 dark:text-[#a6f04a]" />
                         <span>{catMeta.sampleBtn || t.scanner.sampleLoad}</span>
                       </Button3D>
                     </div>
@@ -1276,7 +1289,7 @@ export default function HomeScannerPage() {
                   </>
                 ) : (
                   <>
-                    <ShieldCheck className="h-5 w-5" />
+                    <ShieldCheck className="h-5 w-5 shrink-0" />
                     <span>{t.scanner.analyzeBtn}</span>
                   </>
                 )}

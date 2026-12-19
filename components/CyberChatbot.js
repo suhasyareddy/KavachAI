@@ -129,7 +129,7 @@ export default function CyberChatbot() {
   };
 
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-3">
+    <div className="pointer-events-none fixed bottom-3 right-3 sm:bottom-4 sm:right-4 z-40 flex flex-col items-end gap-2.5">
       {/* Expandable Chat Window */}
       {isOpen && (
         <section
@@ -302,7 +302,7 @@ export default function CyberChatbot() {
       )}
 
       {/* Floating Bottom-Right Voice Guide & Chatbot Launcher Row */}
-      <div className="pointer-events-none flex flex-wrap items-center justify-end gap-2.5 sm:gap-3">
+      <div className="pointer-events-none flex flex-wrap items-center justify-end gap-2">
         <VoiceMascot />
 
         <button
@@ -311,7 +311,7 @@ export default function CyberChatbot() {
           data-testid="chatbot-launcher-btn"
           aria-expanded={isOpen}
           aria-label={cb.launcherLabel}
-          className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-emerald-700 bg-emerald-600 px-4 py-3 text-xs sm:text-sm font-semibold tracking-wider uppercase text-white shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:border-emerald-400 dark:bg-slate-900 dark:text-[#35f2a0] dark:shadow-[0_0_24px_rgba(53,242,160,0.35)] dark:hover:bg-slate-800"
+          className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-emerald-700 bg-emerald-600 px-3.5 py-2.5 text-xs font-semibold tracking-wider uppercase text-white shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:border-emerald-400 dark:bg-slate-900 dark:text-[#35f2a0] dark:shadow-[0_0_24px_rgba(53,242,160,0.35)] dark:hover:bg-slate-800"
         >
           {isOpen ? (
             <X className="h-4 w-4" />

@@ -25,6 +25,7 @@ import {
 import Card3D from "@/components/ui/Card3D";
 import Button3D from "@/components/ui/Button3D";
 import SosFamilyAlertAction from "@/components/SosFamilyAlertAction";
+import GovReportModal from "@/components/GovReportModal";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAppMode } from "@/context/AppModeContext";
 import { useVoiceAssistant } from "@/context/VoiceAssistantContext";
@@ -290,12 +291,12 @@ export default function DigitalArrestSosPage() {
                 >
                   {isSpeaking ? (
                     <>
-                      <Square className="h-4 w-4 fill-current" />
+                      <Square className="h-4 w-4 shrink-0 fill-current" />
                       <span>{t.sos.stopSpeakBtn}</span>
                     </>
                   ) : (
                     <>
-                      <Volume2 className="h-4 w-4" />
+                      <Volume2 className="h-4 w-4 shrink-0" />
                       <span>{t.sos.speakAlertBtn}</span>
                     </>
                   )}
@@ -309,14 +310,14 @@ export default function DigitalArrestSosPage() {
                 autoTrigger={Boolean(savedContactDigits)}
                 buttonTestId="sos-verdict-alert-family-btn"
                 buttonLabel={t.sos.whatsappAlertBtn}
-                buttonClassName="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 py-3 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-emerald-300/70 shadow-[0_0_24px_rgba(16,185,129,0.4)] hover:bg-emerald-500 disabled:opacity-60 transition-all duration-300"
+                buttonClassName="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 py-2.5 text-center leading-tight text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-emerald-300/70 shadow-[0_0_24px_rgba(16,185,129,0.4)] hover:bg-emerald-500 disabled:opacity-60 transition-all duration-300"
               />
 
               <a
                 href="tel:1930"
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-red-600 px-6 py-3 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-red-200/80 shadow-[0_0_24px_rgba(239,68,68,0.5)] hover:bg-red-500 transition-all duration-300"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-red-600 px-6 py-2.5 text-center leading-tight text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-red-200/80 shadow-[0_0_24px_rgba(239,68,68,0.5)] hover:bg-red-500 transition-all duration-300"
               >
-                <PhoneCall className="h-4 w-4 animate-pulse" />
+                <PhoneCall className="h-4 w-4 shrink-0 animate-pulse" />
                 <span>{t.sos.call1930}</span>
               </a>
             </div>
@@ -345,12 +346,12 @@ export default function DigitalArrestSosPage() {
             </p>
           </div>
 
-          <div className="shrink-0 flex flex-col gap-2.5 sm:flex-row lg:flex-col">
+          <div className="shrink-0 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center lg:flex-col lg:items-stretch">
             <a
               href="tel:1930"
-              className="inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-full bg-red-600 px-6 py-3.5 text-sm font-semibold uppercase tracking-wider text-white border border-red-300/70 shadow-[0_0_26px_rgba(239,68,68,0.55)] hover:-translate-y-0.5 hover:bg-red-500 transition-all duration-300"
+              className="inline-flex min-h-[46px] w-full sm:w-auto lg:w-full items-center justify-center gap-2 rounded-full bg-red-600 px-6 py-2.5 text-center leading-tight text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-red-300/70 shadow-[0_0_26px_rgba(239,68,68,0.55)] hover:-translate-y-0.5 hover:bg-red-500 transition-all duration-300"
             >
-              <PhoneCall className="h-5 w-5 animate-pulse" />
+              <PhoneCall className="h-4 w-4 shrink-0 animate-pulse" />
               <span>{t.sos.call1930}</span>
             </a>
 
@@ -359,7 +360,13 @@ export default function DigitalArrestSosPage() {
               compact
               buttonTestId="sos-hero-alert-family-btn"
               buttonLabel={t.sos.whatsappAlertBtn}
-              buttonClassName="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-emerald-600/90 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white border border-emerald-300/60 hover:bg-emerald-500 disabled:opacity-60 transition-all duration-300"
+              buttonClassName="inline-flex min-h-[46px] w-full sm:w-auto lg:w-full items-center justify-center gap-2 rounded-full bg-emerald-600/90 px-5 py-2.5 text-center leading-tight text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-emerald-300/60 hover:bg-emerald-500 disabled:opacity-60 transition-all duration-300"
+            />
+
+            <GovReportModal
+              buttonLabel="Report"
+              variant="contrast"
+              className="min-h-[46px] w-full sm:w-auto lg:w-full"
             />
           </div>
         </div>
@@ -496,7 +503,7 @@ export default function DigitalArrestSosPage() {
 
                   <div className="flex flex-wrap items-center gap-3">
                     <Button3D variant="secondary" onClick={resetWizard}>
-                      <RotateCcw className="h-4 w-4" />
+                      <RotateCcw className="h-4 w-4 shrink-0" />
                       <span>{t.sos.resetWizard}</span>
                     </Button3D>
 
@@ -505,14 +512,14 @@ export default function DigitalArrestSosPage() {
                       compact
                       buttonTestId="sos-wizard-alert-family-btn"
                       buttonLabel={t.sos.whatsappAlertBtn}
-                      buttonClassName="inline-flex items-center gap-2 rounded-full bg-emerald-600/90 px-5 py-2.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-emerald-300/70 hover:bg-emerald-500 disabled:opacity-60 transition-all duration-300"
+                      buttonClassName="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-emerald-600/90 px-5 py-2.5 text-center leading-tight text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-emerald-300/70 hover:bg-emerald-500 disabled:opacity-60 transition-all duration-300"
                     />
 
                     <a
                       href="tel:1930"
-                      className="inline-flex items-center gap-2 rounded-full bg-red-600 px-5 py-2.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-red-700 hover:bg-red-700 dark:bg-red-600/30 dark:text-red-100 dark:border-red-400/70 dark:hover:bg-red-600/45 transition-all duration-300"
+                      className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-red-600 px-5 py-2.5 text-center leading-tight text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-red-700 hover:bg-red-700 dark:bg-red-600/30 dark:text-red-100 dark:border-red-400/70 dark:hover:bg-red-600/45 transition-all duration-300"
                     >
-                      <PhoneCall className="h-4 w-4" />
+                      <PhoneCall className="h-4 w-4 shrink-0" />
                       <span>{t.sos.call1930}</span>
                     </a>
                   </div>
@@ -587,7 +594,7 @@ export default function DigitalArrestSosPage() {
                     size="md"
                     onClick={handleClearContact}
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4 shrink-0" />
                     <span>{t.sos.clearContactBtn}</span>
                   </Button3D>
                 )}
@@ -615,7 +622,7 @@ export default function DigitalArrestSosPage() {
               scamType="Digital Arrest Scam"
               buttonTestId="sos-card-alert-family-btn"
               buttonLabel={t.sos.whatsappAlertBtn}
-              buttonClassName="flex w-full items-center justify-center gap-2 rounded-full bg-emerald-50 px-5 py-3 text-xs sm:text-sm font-semibold uppercase tracking-wider text-emerald-900 border border-emerald-300 hover:bg-emerald-100 dark:bg-emerald-500/20 dark:text-[#35f2a0] dark:border-emerald-400/55 dark:hover:bg-emerald-500/35 disabled:opacity-60 transition-all duration-300"
+              buttonClassName="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-emerald-50 px-5 py-2.5 text-center leading-tight text-xs sm:text-sm font-semibold uppercase tracking-wider text-emerald-900 border border-emerald-300 hover:bg-emerald-100 dark:bg-emerald-500/20 dark:text-[#35f2a0] dark:border-emerald-400/55 dark:hover:bg-emerald-500/35 disabled:opacity-60 transition-all duration-300"
             />
           </Card3D>
         </div>
@@ -659,14 +666,14 @@ export default function DigitalArrestSosPage() {
                 compact
                 buttonTestId="sos-checklist-alert-family-btn"
                 buttonLabel={t.sos.whatsappAlertBtn}
-                buttonClassName="flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 py-3.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-emerald-700 hover:bg-emerald-700 dark:bg-emerald-600/90 dark:border-emerald-300/60 dark:hover:bg-emerald-500 disabled:opacity-60 transition-all duration-300"
+                buttonClassName="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 py-3 text-center leading-tight text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-emerald-700 hover:bg-emerald-700 dark:bg-emerald-600/90 dark:border-emerald-300/60 dark:hover:bg-emerald-500 disabled:opacity-60 transition-all duration-300"
               />
 
               <a
                 href="tel:1930"
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-red-600 px-5 py-3.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-red-700 hover:bg-red-700 dark:bg-red-600/30 dark:text-red-100 dark:border-red-400/70 dark:hover:bg-red-600/45 dark:hover:shadow-[0_0_24px_rgba(239,68,68,0.45)] transition-all duration-300"
+                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-red-600 px-5 py-3 text-center leading-tight text-xs sm:text-sm font-semibold uppercase tracking-wider text-white border border-red-700 hover:bg-red-700 dark:bg-red-600/30 dark:text-red-100 dark:border-red-400/70 dark:hover:bg-red-600/45 dark:hover:shadow-[0_0_24px_rgba(239,68,68,0.45)] transition-all duration-300"
               >
-                <PhoneCall className="h-4 w-4" />
+                <PhoneCall className="h-4 w-4 shrink-0" />
                 <span>{t.sos.call1930}</span>
               </a>
 
@@ -674,10 +681,10 @@ export default function DigitalArrestSosPage() {
                 href="https://cybercrime.gov.in"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-900 border border-slate-300 hover:border-emerald-600 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-600 dark:hover:border-[#35f2a0] dark:hover:shadow-[0_0_20px_rgba(53,242,160,0.3)] transition-all duration-300"
+                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-center leading-tight text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-900 border border-slate-300 hover:border-emerald-600 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-600 dark:hover:border-[#35f2a0] dark:hover:shadow-[0_0_20px_rgba(53,242,160,0.3)] transition-all duration-300"
               >
                 <span>{t.sos.portalBtn}</span>
-                <ExternalLink className="h-4 w-4 text-emerald-600 dark:text-[#35f2a0]" />
+                <ExternalLink className="h-4 w-4 shrink-0 text-emerald-600 dark:text-[#35f2a0]" />
               </a>
             </div>
           </Card3D>

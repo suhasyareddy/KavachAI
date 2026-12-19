@@ -73,9 +73,9 @@ export default function VoiceMascot() {
             : "border-cyan-400/75 bg-white/95 text-slate-900 hover:border-cyan-600 dark:border-cyan-400/50 dark:bg-slate-900/95 dark:text-slate-100 dark:hover:border-[#2ee6ee]"
         }`}
       >
-        {/* 60px Circular Cyan Ghost Icon */}
+        {/* 46px Circular Cyan Ghost Icon */}
         <span
-          className={`relative flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full border-2 transition-all duration-300 ${
+          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-300 ${
             isSpeaking
               ? "border-cyan-600 bg-cyan-500/20 text-cyan-700 shadow-[0_0_20px_rgba(46,230,238,0.5)] dark:border-[#2ee6ee] dark:bg-[#2ee6ee]/20 dark:text-[#2ee6ee]"
               : "border-cyan-500/70 bg-cyan-50 text-cyan-700 group-hover:bg-cyan-100 dark:border-cyan-400/65 dark:bg-cyan-950/75 dark:text-[#2ee6ee] dark:group-hover:bg-cyan-900/60"
@@ -88,8 +88,8 @@ export default function VoiceMascot() {
             />
           )}
           <svg
-            width="30"
-            height="30"
+            width="24"
+            height="24"
             viewBox="0 0 32 32"
             fill="none"
             aria-hidden="true"

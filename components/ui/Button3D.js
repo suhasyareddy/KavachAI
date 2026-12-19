@@ -31,9 +31,9 @@ export default function Button3D({
   };
 
   const sizes = {
-    sm: "px-3.5 py-1.5 text-xs rounded-full",
-    md: "px-5 py-2.5 text-xs sm:text-sm rounded-full",
-    lg: "px-7 py-3.5 text-sm sm:text-base rounded-full",
+    sm: "min-h-[36px] px-3.5 py-2 text-xs rounded-full",
+    md: "min-h-[42px] px-5 py-2.5 text-xs sm:text-sm rounded-full",
+    lg: "min-h-[48px] px-7 py-3 text-sm sm:text-base rounded-full",
   };
 
   return (
@@ -41,7 +41,7 @@ export default function Button3D({
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex items-center justify-center gap-2 font-semibold tracking-wider uppercase border backdrop-blur-md transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] select-none focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 focus:ring-offset-slate-50 dark:focus:ring-emerald-300 dark:focus:ring-offset-slate-950 ${
+      className={`inline-flex items-center justify-center gap-2 text-center leading-tight font-semibold tracking-wider uppercase border backdrop-blur-md transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] select-none focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 focus:ring-offset-slate-50 dark:focus:ring-emerald-300 dark:focus:ring-offset-slate-950 ${
         variants[variant] || variants.primary
       } ${sizes[size] || sizes.md} ${
         disabled

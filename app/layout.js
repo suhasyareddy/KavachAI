@@ -31,7 +31,7 @@ export default function RootLayout({ children }) {
                 <VoiceAssistantProvider>
                   <CyberBackdrop />
                   <Navbar />
-                  <main className="relative z-10 flex-1">{children}</main>
+                  <main className="relative z-10 flex-1 pb-6">{children}</main>
                   <Footer />
                   <CyberChatbot />
                 </VoiceAssistantProvider>
